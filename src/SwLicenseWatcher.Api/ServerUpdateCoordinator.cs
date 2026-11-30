@@ -324,6 +324,7 @@ internal sealed class ServerUpdateCoordinator(
                     }
                     catch (UpdatePackageSignException ex)
                     {
+                        unsignedPackages.NotifyUnsigned("server", version);
                         throw new ServerUpdateException(StatusCodes.Status502BadGateway, ex.Message);
                     }
                 }

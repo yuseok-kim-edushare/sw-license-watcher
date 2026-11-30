@@ -265,7 +265,9 @@
     public Task OpenSoftwareAsync(SoftwareAggregate row) =>
         OpenSoftwareAsync(row.Name, row.Classification);
 
-    public async Task RefreshAsync()
+    public Task RefreshAsync() => RefreshAsync(preserveUnsavedEdits: false);
+
+    public async Task RefreshAsync(bool preserveUnsavedEdits)
     {
         if (_kind is null)
         {
@@ -281,6 +283,10 @@
             return;
         }
 
+        var preserveProfile = preserveUnsavedEdits &&
+            _kind == "device" &&
+            HasUnsavedDeviceProfileChanges(_device, _assignedDeviceCode, _assignedHostName, _deviceNotes);
+
         await Requests.RunAsync(async () =>
         {
             if (_kind == "device")
@@ -288,9 +294,12 @@
                 _device = await Api.GetDeviceByIdAsync(_pcId, EmptyToNull(_classFilter));
                 _key = _device.DeviceCode;
                 _title = PcName(_device.HostName, _device.AssignedHostName);
-                _assignedHostName = _device.AssignedHostName ?? "";
-                _assignedDeviceCode = _device.AssignedDeviceCode ?? _device.DeviceCode;
-                _deviceNotes = _device.AdminNotes ?? "";
+                if (!preserveProfile)
+                {
+                    _assignedHostName = _device.AssignedHostName ?? "";
+                    _assignedDeviceCode = _device.AssignedDeviceCode ?? _device.DeviceCode;
+                    _deviceNotes = _device.AdminNotes ?? "";
+                }
             }
             else
             {
@@ -311,6 +320,25 @@
         }, message => _error = message);
         _loading = false;
         await InvokeAsync(StateHasChanged);
+    }
+
+    internal static bool HasUnsavedDeviceProfileChanges(
+        DeviceDetail? loaded,
+        string assignedDeviceCode,
+        string assignedHostName,
+        string deviceNotes)
+    {
+        if (loaded is null)
+        {
+            return false;
+        }
+
+        var loadedDeviceCode = loaded.AssignedDeviceCode ?? loaded.DeviceCode;
+        var loadedHostName = loaded.AssignedHostName ?? "";
+        var loadedNotes = loaded.AdminNotes ?? "";
+        return !string.Equals(loadedDeviceCode.Trim(), assignedDeviceCode.Trim(), StringComparison.Ordinal) ||
+            !string.Equals(loadedHostName.Trim(), assignedHostName.Trim(), StringComparison.Ordinal) ||
+            !string.Equals(loadedNotes.Trim(), deviceNotes.Trim(), StringComparison.Ordinal);
     }
 
     public void Close()

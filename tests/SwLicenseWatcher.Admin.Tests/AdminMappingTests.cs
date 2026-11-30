@@ -130,4 +130,32 @@ public class AdminMappingTests
         Assert.True(SwLicenseWatcher.Admin.Components.UpdatesTab.HasUnsavedPinChanges(
             null, "1.0.0", "", "", true, 10));
     }
+
+    [Fact]
+    public void Device_drawer_dirty_detection_preserves_unsaved_profile_edits()
+    {
+        var loaded = new DeviceDetail(
+            "PC-001",
+            "HOST-01",
+            "CORP",
+            "Windows 11",
+            "1.0.0",
+            DateTimeOffset.UnixEpoch,
+            DateTimeOffset.UnixEpoch,
+            [],
+            AssignedHostName: "재무-01",
+            AdminNotes: "기존 메모",
+            AssignedDeviceCode: "ASSET-001");
+
+        Assert.False(SwLicenseWatcher.Admin.Components.DetailDrawer.HasUnsavedDeviceProfileChanges(
+            null, "ASSET-001", "재무-01", "기존 메모"));
+        Assert.False(SwLicenseWatcher.Admin.Components.DetailDrawer.HasUnsavedDeviceProfileChanges(
+            loaded, " ASSET-001 ", "재무-01", "기존 메모"));
+        Assert.True(SwLicenseWatcher.Admin.Components.DetailDrawer.HasUnsavedDeviceProfileChanges(
+            loaded, "ASSET-002", "재무-01", "기존 메모"));
+        Assert.True(SwLicenseWatcher.Admin.Components.DetailDrawer.HasUnsavedDeviceProfileChanges(
+            loaded, "ASSET-001", "재무-02", "기존 메모"));
+        Assert.True(SwLicenseWatcher.Admin.Components.DetailDrawer.HasUnsavedDeviceProfileChanges(
+            loaded, "ASSET-001", "재무-01", "수정 중인 메모"));
+    }
 }

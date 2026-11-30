@@ -211,6 +211,7 @@ public class ServerUpdateCoordinatorTests : IDisposable
 
         var brokenZip = ZipBytes(("SwLicenseWatcher.Api.exe", "v2-binary"));
         var brokenSha = Convert.ToHexString(SHA256.HashData(brokenZip)).ToLowerInvariant();
+        var unsigned = new GitHubWorkerUpdateImporterTests.RecordingUnsignedPackageNotifier();
         var failingCoordinator = Create(
             install,
             staging,
@@ -218,11 +219,13 @@ public class ServerUpdateCoordinatorTests : IDisposable
             $"{brokenSha}  SwLicenseWatcher.Api.win-x64-1.2.3.zip\n",
             new RecordingTrigger(),
             ServerUpdateHostKind.WindowsService,
-            signer: new FailingServerSigner());
+            signer: new FailingServerSigner(),
+            unsignedPackages: unsigned);
 
         var ex = await Assert.ThrowsAsync<ServerUpdateException>(() =>
             failingCoordinator.ImportAsync(new ServerUpdateImportRequest("1.2.3"), CancellationToken.None));
         Assert.Equal(StatusCodes.Status502BadGateway, ex.StatusCode);
+        Assert.Equal([("server", "1.2.3")], unsigned.Calls);
         Assert.Equal("v1-binary", await File.ReadAllTextAsync(Path.Combine(staging, "payload", "SwLicenseWatcher.Api.exe"), TestContext.Current.CancellationToken));
         Assert.Contains($"Sha256={initialSha}", await File.ReadAllTextAsync(Path.Combine(staging, "ready.conf"), TestContext.Current.CancellationToken), StringComparison.Ordinal);
         Assert.Empty(Directory.GetDirectories(staging, "payload.tmp-*"));

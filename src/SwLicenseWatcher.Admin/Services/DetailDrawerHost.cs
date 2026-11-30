@@ -28,7 +28,8 @@ public sealed class DetailDrawerHost
     public Task OpenSoftwareAsync(string name, string? classification = null, string? publisher = null) =>
         _drawer?.OpenSoftwareAsync(name, classification, publisher) ?? Task.CompletedTask;
 
-    public Task RefreshAsync() => _drawer?.RefreshAsync() ?? Task.CompletedTask;
+    public Task RefreshAsync(bool preserveUnsavedEdits = true) =>
+        _drawer?.RefreshAsync(preserveUnsavedEdits) ?? Task.CompletedTask;
 
     public void Close() => _drawer?.Close();
 }

@@ -254,10 +254,9 @@ API 호출에 IdP 로그인 HTML을 200으로 반환하지 않는다. Web의 인
 | GET | `/api/inventory/devices/{deviceCode}` | 관리 읽기 |
 | GET | `/api/inventory/snapshots/{deviceCode}` | 관리 읽기; 기존 상세 조회 별칭 |
 | GET | `/api/inventory/software` | 관리 읽기 |
-| GET | `/api/inventory/software/{name}/devices` | 관리 읽기 |
+| GET | `/api/inventory/software/devices` | 관리 읽기 (`name` 쿼리) |
 | PUT | `/api/inventory/software/classifications` | 관리 쓰기 |
-| PUT | `/api/inventory/software/{name}/classification` | 관리 쓰기 |
-| PUT | `/api/inventory/devices/{deviceCode}/software/{name}/license-source` | 관리 쓰기 |
+| PUT | `/api/inventory/devices/{deviceCode}/software/license-source` | 관리 쓰기 |
 | PUT | `/api/inventory/devices/{deviceCode}` | 관리 쓰기 |
 | GET | `/api/policies` | 관리 읽기 |
 | GET | `/api/policies/{id:long}` | 관리 읽기 |
