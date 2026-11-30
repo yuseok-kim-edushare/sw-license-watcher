@@ -113,6 +113,35 @@ public class PackageSigningWorkerTests
     }
 }
 
+public class ArtifactSigningOptionsValidatorTests
+{
+    [Fact]
+    public void Disabled_configuration_does_not_require_signing_tools()
+    {
+        var options = new SwLicenseWatcher.Core.ArtifactSigningOptions();
+
+        Assert.False(ArtifactSigningOptionsValidator.IsActive(options));
+        Assert.True(ArtifactSigningOptionsValidator.HasValidEndpoint(options));
+        Assert.True(ArtifactSigningOptionsValidator.HasValidTimestampUrl(options));
+        Assert.True(ArtifactSigningOptionsValidator.HasValidTools(options));
+    }
+
+    [Fact]
+    public void Requested_signing_requires_https_endpoint_and_http_or_https_timestamp()
+    {
+        var options = new SwLicenseWatcher.Core.ArtifactSigningOptions
+        {
+            SignClientPackages = true,
+            Endpoint = "http://eus.codesigning.azure.net/",
+            TimestampUrl = "file:///timestamp"
+        };
+
+        Assert.True(ArtifactSigningOptionsValidator.IsActive(options));
+        Assert.False(ArtifactSigningOptionsValidator.HasValidEndpoint(options));
+        Assert.False(ArtifactSigningOptionsValidator.HasValidTimestampUrl(options));
+    }
+}
+
 public class ArtifactSigningMetadataTests
 {
     [Fact]

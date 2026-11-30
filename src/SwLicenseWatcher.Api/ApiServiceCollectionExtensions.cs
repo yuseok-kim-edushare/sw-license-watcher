@@ -70,7 +70,26 @@ internal static class ApiServiceCollectionExtensions
         services.AddOptions<ServerUpdateOptions>()
             .Bind(configuration.GetSection("Updates:Server"));
         services.AddOptions<ArtifactSigningOptions>()
-            .Bind(configuration.GetSection("Signing:Artifact"));
+            .Bind(configuration.GetSection("Signing:Artifact"))
+            .Validate(
+                options => !ArtifactSigningOptionsValidator.IsActive(options) || options.IsConfigured,
+                "Signing:Artifact must be fully configured when signing is enabled.")
+            .Validate(
+                options => !ArtifactSigningOptionsValidator.IsActive(options) || OperatingSystem.IsWindows(),
+                "Signing:Artifact requires a Windows API host.")
+            .Validate(
+                options => ArtifactSigningOptionsValidator.HasValidEndpoint(options),
+                "Signing:Artifact:Endpoint must be an absolute HTTPS URI when signing is enabled.")
+            .Validate(
+                options => ArtifactSigningOptionsValidator.HasValidTimestampUrl(options),
+                "Signing:Artifact:TimestampUrl must be an absolute HTTP or HTTPS URI when signing is enabled.")
+            .Validate(
+                options => ArtifactSigningOptionsValidator.HasValidTools(options),
+                "Signing:Artifact:SignToolPath and DlibPath must point to existing files when signing is enabled.")
+            .Validate(
+                options => !ArtifactSigningOptionsValidator.IsActive(options) || options.Timeout > TimeSpan.Zero,
+                "Signing:Artifact:Timeout must be positive when signing is enabled.")
+            .ValidateOnStart();
         services.AddOptions<GitHubUpdateOptions>()
             .Bind(configuration.GetSection("Updates:GitHub"))
             .Validate(
@@ -189,6 +208,24 @@ internal static class ApiServiceCollectionExtensions
         services.AddSingleton<IJwtAccessTokenAuthenticator, JwtAccessTokenAuthenticator>();
         return services;
     }
+}
+
+internal static class ArtifactSigningOptionsValidator
+{
+    public static bool IsActive(ArtifactSigningOptions options) =>
+        options.Enabled || options.SignClientPackages || options.SignServerPackages;
+
+    public static bool HasValidEndpoint(ArtifactSigningOptions options) =>
+        !IsActive(options) ||
+        (Uri.TryCreate(options.Endpoint, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps);
+
+    public static bool HasValidTimestampUrl(ArtifactSigningOptions options) =>
+        !IsActive(options) ||
+        (Uri.TryCreate(options.EffectiveTimestampUrl, UriKind.Absolute, out var uri) &&
+         (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps));
+
+    public static bool HasValidTools(ArtifactSigningOptions options) =>
+        !IsActive(options) || (File.Exists(options.SignToolPath) && File.Exists(options.DlibPath));
 }
 
 internal sealed class ActiveStorageOptionsConfigurator(

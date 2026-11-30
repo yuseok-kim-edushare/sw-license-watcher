@@ -72,7 +72,7 @@ CD는 다음 시크릿이 있으면 publish 산출물의 EXE/DLL에 Authenticode
 | `SIGNING_CERTIFICATE_PASSWORD` | 서명할 때 | PFX 암호 |
 | `SIGNING_TIMESTAMP_URL` | | 없으면 `http://timestamp.digicert.com` |
 
-회사가 GitHub에서 받은 에이전트·API 패키지를 서버에서 다시 서명할 때는 [artifact-signing.ko.md](artifact-signing.ko.md)의 Azure Artifact Signing 구성을 씁니다. 패치 적용 순서는 [patch-management.ko.md](patch-management.ko.md)에 있습니다. 이 구성이 없으면 서버는 받은 파일을 서명하지 않습니다.
+회사가 GitHub에서 받은 에이전트·API 패키지를 서버에서 다시 서명할 때는 [artifact-signing.ko.md](artifact-signing.ko.md)의 Azure Artifact Signing 구성을 씁니다. 회사 소유 `Endpoint`, `AccountName`, `CertificateProfileName`과 서버의 x64 `SignToolPath`, `DlibPath`를 지정해야 합니다. 활성화된 설정이 불완전하거나 도구가 없거나 Windows가 아닌 호스트이면 API가 기동 시 실패합니다. Entra ID, RBAC, `DefaultAzureCredential`, 서비스 ID, 서명 후 재해시와 배포 인수 기준은 서명 문서를 따르고 Azure 비밀은 설정 파일에 넣지 않습니다. 패치 적용 순서는 [patch-management.ko.md](patch-management.ko.md)에 있습니다. 이 구성이 없으면 서버는 받은 파일을 서명하지 않습니다.
 
 ## 3. 서버 API
 
