@@ -142,6 +142,20 @@ public class LocalSnapshotQueueTests : IDisposable
         Assert.True(File.Exists(Path.Combine(_queueDirectory, "0003.snapshot.invalid")));
     }
 
+    [Fact]
+    public async Task Queue_quota_evicts_quarantined_files_before_snapshots()
+    {
+        Directory.CreateDirectory(_queueDirectory);
+        var quarantinedPath = Path.Combine(_queueDirectory, "0001.snapshot.invalid");
+        await File.WriteAllBytesAsync(quarantinedPath, new byte[1000], TestContext.Current.CancellationToken);
+        var queue = CreateQueue(maxQueuedSnapshots: 1, maxQueueBytes: 1200);
+
+        await queue.EnqueueAsync(CreateSnapshot(), TestContext.Current.CancellationToken);
+
+        Assert.Single(Directory.GetFiles(_queueDirectory, "*.snapshot"));
+        Assert.False(File.Exists(quarantinedPath));
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_queueDirectory))

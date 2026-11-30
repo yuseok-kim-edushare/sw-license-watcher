@@ -174,7 +174,7 @@ public partial class App : IAsyncDisposable
     {
         try
         {
-            _autoRefresh = await Js.InvokeAsync<string?>("localStorage.getItem", AutoRefreshStorageKey) == "1";
+            _autoRefresh = await Js.InvokeAsync<string?>("sessionStorage.getItem", AutoRefreshStorageKey) == "1";
         }
         catch (JSException)
         {
@@ -187,7 +187,7 @@ public partial class App : IAsyncDisposable
         _autoRefresh = !_autoRefresh;
         try
         {
-            await Js.InvokeVoidAsync("localStorage.setItem", AutoRefreshStorageKey, _autoRefresh ? "1" : "0");
+            await Js.InvokeVoidAsync("sessionStorage.setItem", AutoRefreshStorageKey, _autoRefresh ? "1" : "0");
         }
         catch (JSException)
         {
@@ -255,11 +255,7 @@ public partial class App : IAsyncDisposable
         try
         {
             await RefreshHealthAsync();
-            if (_tabs.Active == "updates")
-            {
-                OnRefreshed();
-            }
-            else if (ActiveTab is { } activeTab)
+            if (ActiveTab is { } activeTab)
             {
                 await activeTab.RefreshAsync();
             }

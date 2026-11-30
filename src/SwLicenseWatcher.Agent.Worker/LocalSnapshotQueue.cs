@@ -123,7 +123,8 @@ public sealed class LocalSnapshotQueue(
         {
             queued = new DirectoryInfo(_queueDirectory)
                 .EnumerateFiles()
-                .OrderBy(file => file.FullName, StringComparer.Ordinal)
+                .OrderBy(file => file.Extension.Equals(".snapshot", StringComparison.OrdinalIgnoreCase))
+                .ThenBy(file => file.FullName, StringComparer.Ordinal)
                 .ToList();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -133,12 +134,14 @@ public sealed class LocalSnapshotQueue(
         }
 
         var totalBytes = queued.Sum(file => file.Length);
+        var snapshotCount = queued.Count(IsSnapshot);
         var index = 0;
         while (index < queued.Count &&
-               (queued.Count > options.MaxQueuedSnapshots || totalBytes > options.MaxQueueBytes))
+               (snapshotCount > options.MaxQueuedSnapshots || totalBytes > options.MaxQueueBytes))
         {
             var file = queued[index];
             var length = file.Length;
+            var isSnapshot = IsSnapshot(file);
             try
             {
                 file.Delete();
@@ -150,10 +153,18 @@ public sealed class LocalSnapshotQueue(
             }
 
             totalBytes -= length;
+            if (isSnapshot)
+            {
+                snapshotCount--;
+            }
+
             queued.RemoveAt(index);
             logger.LogWarning(
                 "Evicted queued snapshot {SnapshotFile} because the local queue quota was exceeded.",
                 file.Name);
         }
     }
+
+    private static bool IsSnapshot(FileInfo file) =>
+        file.Extension.Equals(".snapshot", StringComparison.OrdinalIgnoreCase);
 }
