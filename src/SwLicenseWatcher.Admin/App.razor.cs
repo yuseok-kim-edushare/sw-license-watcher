@@ -257,7 +257,7 @@ public partial class App : IAsyncDisposable
             await RefreshHealthAsync();
             if (ActiveTab is { } activeTab)
             {
-                await activeTab.RefreshAsync();
+                await activeTab.AutoRefreshAsync();
             }
         }
         catch (OperationCanceledException)

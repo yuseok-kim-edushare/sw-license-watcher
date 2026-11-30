@@ -191,6 +191,44 @@ public class ServerUpdateCoordinatorTests : IDisposable
         Assert.DoesNotContain("Signed=true", await File.ReadAllTextAsync(Path.Combine(staging, "ready.conf"), TestContext.Current.CancellationToken), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Failed_import_preserves_previously_staged_payload_and_ready_state()
+    {
+        var install = Path.Combine(_root, "api");
+        var staging = Path.Combine(_root, "staging");
+        Directory.CreateDirectory(install);
+
+        var initialZip = ZipBytes(("SwLicenseWatcher.Api.exe", "v1-binary"));
+        var initialSha = Convert.ToHexString(SHA256.HashData(initialZip)).ToLowerInvariant();
+        var initialCoordinator = Create(
+            install,
+            staging,
+            initialZip,
+            $"{initialSha}  SwLicenseWatcher.Api.win-x64-1.2.3.zip\n",
+            new RecordingTrigger(),
+            ServerUpdateHostKind.WindowsService);
+        await initialCoordinator.ImportAsync(new ServerUpdateImportRequest("1.2.3"), CancellationToken.None);
+
+        var brokenZip = ZipBytes(("SwLicenseWatcher.Api.exe", "v2-binary"));
+        var brokenSha = Convert.ToHexString(SHA256.HashData(brokenZip)).ToLowerInvariant();
+        var failingCoordinator = Create(
+            install,
+            staging,
+            brokenZip,
+            $"{brokenSha}  SwLicenseWatcher.Api.win-x64-1.2.3.zip\n",
+            new RecordingTrigger(),
+            ServerUpdateHostKind.WindowsService,
+            signer: new FailingServerSigner());
+
+        var ex = await Assert.ThrowsAsync<ServerUpdateException>(() =>
+            failingCoordinator.ImportAsync(new ServerUpdateImportRequest("1.2.3"), CancellationToken.None));
+        Assert.Equal(StatusCodes.Status502BadGateway, ex.StatusCode);
+        Assert.Equal("v1-binary", await File.ReadAllTextAsync(Path.Combine(staging, "payload", "SwLicenseWatcher.Api.exe"), TestContext.Current.CancellationToken));
+        Assert.Contains($"Sha256={initialSha}", await File.ReadAllTextAsync(Path.Combine(staging, "ready.conf"), TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        Assert.Empty(Directory.GetDirectories(staging, "payload.tmp-*"));
+        Assert.Empty(Directory.GetDirectories(staging, "payload.prev-*"));
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_root))
@@ -283,6 +321,20 @@ public class ServerUpdateCoordinatorTests : IDisposable
 
         public Task SignBinariesAsync(string directory, CancellationToken cancellationToken) =>
             Task.FromException(new UpdatePackageSignException("Signing was not supposed to run."));
+    }
+
+    private sealed class FailingServerSigner : IUpdatePackageSigner
+    {
+        public bool SignClientPackages => false;
+
+        public bool SignServerPackages => true;
+
+        public bool ShouldSignClient => false;
+
+        public bool ShouldSignServer => true;
+
+        public Task SignBinariesAsync(string directory, CancellationToken cancellationToken) =>
+            Task.FromException(new UpdatePackageSignException("Simulated server signing failure."));
     }
 
     private sealed class RecordingTrigger : IServerUpdateTrigger

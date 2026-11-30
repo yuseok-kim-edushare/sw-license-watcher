@@ -7,6 +7,8 @@ namespace SwLicenseWatcher.Admin.Components;
 public interface IAdminTab
 {
     Task RefreshAsync();
+
+    Task AutoRefreshAsync() => RefreshAsync();
 }
 
 public abstract class AdminTabComponent : ComponentBase, IAdminTab
@@ -34,6 +36,8 @@ public abstract class AdminTabComponent : ComponentBase, IAdminTab
     protected override Task OnInitializedAsync() => RefreshAsync();
 
     public abstract Task RefreshAsync();
+
+    public virtual Task AutoRefreshAsync() => RefreshAsync();
 
     protected async Task<bool> LoadAsync(Func<Task> load)
     {

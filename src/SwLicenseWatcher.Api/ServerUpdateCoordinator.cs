@@ -287,6 +287,10 @@ internal sealed class ServerUpdateCoordinator(
             Directory.CreateDirectory(helper.StagingPath);
             var packagePath = Path.Combine(helper.StagingPath, zipName);
             var tempPackage = packagePath + ".tmp";
+            var tempPayload = Path.Combine(
+                helper.StagingPath,
+                $"{ServerUpdateLayout.PayloadDirectoryName}.tmp-{Guid.NewGuid():N}");
+            string? backupPayload = null;
             try
             {
                 await using (var file = new FileStream(tempPackage, FileMode.Create, FileAccess.Write, FileShare.None))
@@ -305,16 +309,9 @@ internal sealed class ServerUpdateCoordinator(
                     }
                 }
 
-                File.Move(tempPackage, packagePath, overwrite: true);
-                var payload = Path.Combine(helper.StagingPath, ServerUpdateLayout.PayloadDirectoryName);
-                if (Directory.Exists(payload))
+                await using (var file = new FileStream(tempPackage, FileMode.Open, FileAccess.Read, FileShare.Read))
                 {
-                    Directory.Delete(payload, recursive: true);
-                }
-
-                await using (var file = new FileStream(packagePath, FileMode.Open, FileAccess.Read, FileShare.Read))
-                {
-                    ServerUpdateZip.Extract(file, payload, gitHubOptions.Value.MaxPackageBytes);
+                    ServerUpdateZip.Extract(file, tempPayload, gitHubOptions.Value.MaxPackageBytes);
                 }
 
                 var signed = false;
@@ -322,16 +319,11 @@ internal sealed class ServerUpdateCoordinator(
                 {
                     try
                     {
-                        await signer.SignBinariesAsync(payload, cancellationToken);
+                        await signer.SignBinariesAsync(tempPayload, cancellationToken);
                         signed = true;
                     }
                     catch (UpdatePackageSignException ex)
                     {
-                        if (Directory.Exists(payload))
-                        {
-                            Directory.Delete(payload, recursive: true);
-                        }
-
                         throw new ServerUpdateException(StatusCodes.Status502BadGateway, ex.Message);
                     }
                 }
@@ -346,10 +338,47 @@ internal sealed class ServerUpdateCoordinator(
                     ready[ServerUpdateConfigFile.SignedKey] = "true";
                 }
 
+                var payload = Path.Combine(helper.StagingPath, ServerUpdateLayout.PayloadDirectoryName);
+                var readyPath = StatePath(helper, ServerUpdateLayout.ReadyFileName);
+                var tempReadyPath = readyPath + ".tmp";
                 await File.WriteAllTextAsync(
-                    StatePath(helper, ServerUpdateLayout.ReadyFileName),
+                    tempReadyPath,
                     ServerUpdateConfigFile.FormatState(ready),
                     cancellationToken);
+
+                try
+                {
+                    if (Directory.Exists(payload))
+                    {
+                        backupPayload = Path.Combine(
+                            helper.StagingPath,
+                            $"{ServerUpdateLayout.PayloadDirectoryName}.prev-{Guid.NewGuid():N}");
+                        Directory.Move(payload, backupPayload);
+                    }
+
+                    Directory.Move(tempPayload, payload);
+                    File.Move(tempPackage, packagePath, overwrite: true);
+                    File.Move(tempReadyPath, readyPath, overwrite: true);
+                }
+                catch
+                {
+                    if (backupPayload is not null && Directory.Exists(backupPayload))
+                    {
+                        TryDeleteDirectory(payload);
+                        Directory.Move(backupPayload, payload);
+                        backupPayload = null;
+                    }
+
+                    TryDeleteFile(tempReadyPath);
+                    throw;
+                }
+
+                if (backupPayload is not null)
+                {
+                    TryDeleteDirectory(backupPayload);
+                    backupPayload = null;
+                }
+
                 if (signer.SignServerPackages && !signed && kind != ServerUpdateHostKind.Linux)
                 {
                     unsignedPackages.NotifyUnsigned("server", version);
@@ -357,9 +386,11 @@ internal sealed class ServerUpdateCoordinator(
             }
             finally
             {
-                if (File.Exists(tempPackage))
+                TryDeleteFile(tempPackage);
+                TryDeleteDirectory(tempPayload);
+                if (backupPayload is not null)
                 {
-                    File.Delete(tempPackage);
+                    TryDeleteDirectory(backupPayload);
                 }
             }
 
@@ -612,5 +643,39 @@ internal sealed class ServerUpdateCoordinator(
         }
 
         return left + " " + right;
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
+    }
+
+    private static void TryDeleteDirectory(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path))
+            {
+                Directory.Delete(path, recursive: true);
+            }
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
     }
 }

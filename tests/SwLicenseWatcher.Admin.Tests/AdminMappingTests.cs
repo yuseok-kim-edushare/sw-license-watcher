@@ -105,4 +105,29 @@ public class AdminMappingTests
         Assert.Equal("Healthy", health.Status);
         Assert.Equal(DateTimeOffset.UnixEpoch, health.Utc);
     }
+
+    [Fact]
+    public void Updates_pin_dirty_detection_preserves_unsaved_edits()
+    {
+        var loaded = new UpdateManifest(
+            "SwLicenseWatcher.Agent.Worker",
+            "1.0.0",
+            "https://updates.example/worker-1.0.0.zip",
+            new string('a', 64),
+            RequireAuthenticode: true,
+            RollbackAfterMinutes: 10);
+
+        Assert.False(SwLicenseWatcher.Admin.Components.UpdatesTab.HasUnsavedPinChanges(
+            loaded, " 1.0.0 ", "https://updates.example/worker-1.0.0.zip", new string('a', 64), true, 10));
+        Assert.True(SwLicenseWatcher.Admin.Components.UpdatesTab.HasUnsavedPinChanges(
+            loaded, "1.1.0", "https://updates.example/worker-1.0.0.zip", new string('a', 64), true, 10));
+        Assert.True(SwLicenseWatcher.Admin.Components.UpdatesTab.HasUnsavedPinChanges(
+            loaded, "1.0.0", "https://updates.example/worker-1.0.0.zip", new string('a', 64), false, 10));
+        Assert.True(SwLicenseWatcher.Admin.Components.UpdatesTab.HasUnsavedPinChanges(
+            loaded, "1.0.0", "https://updates.example/worker-1.0.0.zip", new string('a', 64), true, 15));
+        Assert.False(SwLicenseWatcher.Admin.Components.UpdatesTab.HasUnsavedPinChanges(
+            null, "", "", "", true, 10));
+        Assert.True(SwLicenseWatcher.Admin.Components.UpdatesTab.HasUnsavedPinChanges(
+            null, "1.0.0", "", "", true, 10));
+    }
 }

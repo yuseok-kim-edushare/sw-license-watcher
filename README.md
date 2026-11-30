@@ -351,10 +351,9 @@ API 실행 후:
 | GET | `/api/inventory/devices/{deviceCode}` | 단일 PC 상세와 설치 소프트웨어 전체(항목별 `classification`) | `classification`, `format=csv` |
 | PUT | `/api/inventory/devices/{deviceCode}` | 관리자 자산코드(`assignedDeviceCode`), PC 명(`assignedHostName`), 메모(`adminNotes`). 다음 스냅샷/하트비트 응답으로 클라이언트에 부여됨. 기기 고유값(`deviceId`)은 ML-DSA-87 인증서 | 본문 `assignedDeviceCode?`, `assignedHostName?`, `adminNotes?` |
 | GET | `/api/inventory/software` | SW 이름/버전/분류별 설치 PC 수. `managed`는 `companyCount` / `byoCount` / `unassignedCount`. CSV에는 설치 PC의 자산코드·PC 명 목록(`DeviceCodes` / `DeviceNames`, `; ` 구분)이 추가됨 | `skip`, `take`, `search`(이름), `classification`, `format=csv` |
-| GET | `/api/inventory/software/{name}/devices` | 해당 SW가 설치된 PC 목록. 항목별 유효 `licenseSource`와 PC 할당 `licenseSourceOverride` | `skip`, `take`, `classification`, `format=csv` |
-| PUT | `/api/inventory/software/{name}/classification` | 정확 일치 활성 정책을 만들거나 갱신한 뒤, 이미 모인 설치 행의 분류를 즉시 다시 칠함 | 본문 `classification`, `publisher?`, `defaultLicenseSource?`, `notes?` |
-| PUT | `/api/inventory/software/classifications` | 소프트웨어 분류를 한 번에 여러 개 지정(최대 100). 한 트랜잭션 | 본문 `items: [{ name, classification, publisher?, defaultLicenseSource? }]` |
-| PUT | `/api/inventory/devices/{deviceCode}/software/{name}/license-source` | PC별 회사/BYO 할당. `null`이면 할당을 지워 정책 기본값으로 복귀 | 본문 `licenseSource`: `company` \| `byo` \| `null` |
+| GET | `/api/inventory/software/devices` | 해당 SW가 설치된 PC 목록. 항목별 유효 `licenseSource`와 PC 할당 `licenseSourceOverride` | `name`(필수), `skip`, `take`, `classification`, `format=csv` |
+| PUT | `/api/inventory/software/classifications` | 소프트웨어 분류를 단건 또는 여러 개(최대 100) 지정하고 이미 모인 설치 행의 분류를 즉시 다시 칠함. 한 트랜잭션 | 본문 `items: [{ name, classification, publisher?, defaultLicenseSource?, notes? }]` |
+| PUT | `/api/inventory/devices/{deviceCode}/software/license-source` | PC별 회사/BYO 할당. `null`이면 할당을 지워 정책 기본값으로 복귀 | 본문 `name`, `licenseSource`: `company` \| `byo` \| `null` |
 | POST | `/api/inventory/devices/{deviceCode}/user-messages` | 해당 PC에 사용자 OS Toast 대기열 추가. SSE가 붙어 있으면 즉시 전달 | 본문 `title`, `body` |
 | POST | `/api/inventory/user-messages/broadcast` | 등록된 모든 PC에 같은 알림을 복제 | 본문 `title`, `body` |
 | GET | `/api/agents/events` | 에이전트 SSE (`text/event-stream`). `user-message` 이벤트 | `deviceCode` |

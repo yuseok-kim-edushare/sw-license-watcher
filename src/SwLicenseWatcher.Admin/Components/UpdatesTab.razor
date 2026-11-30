@@ -125,6 +125,7 @@
     private string _sha256 = "";
     private bool _requireAuthenticode = true;
     private int _rollbackMinutes = 10;
+    private UpdateManifest? _loadedPin;
     private string _saved = "";
     private string _imported = "";
     private string _githubError = "";
@@ -154,6 +155,48 @@
         {
             await Refreshed.InvokeAsync();
         }
+    }
+
+    public override async Task AutoRefreshAsync()
+    {
+        var pinSucceeded = true;
+        if (!HasUnsavedPinChanges(_loadedPin, _version, _packageUrl, _sha256, _requireAuthenticode, _rollbackMinutes))
+        {
+            Error = "";
+            pinSucceeded = await Requests.RunAsync(async () =>
+            {
+                Apply(await Api.GetWorkerUpdatePinAsync());
+            }, message => Error = message);
+        }
+
+        await RefreshGitHubAsync();
+        await RefreshServerAsync();
+        if (pinSucceeded)
+        {
+            await Refreshed.InvokeAsync();
+        }
+    }
+
+    internal static bool HasUnsavedPinChanges(
+        UpdateManifest? loaded,
+        string version,
+        string packageUrl,
+        string sha256,
+        bool requireAuthenticode,
+        int rollbackMinutes)
+    {
+        if (loaded is null)
+        {
+            return !string.IsNullOrWhiteSpace(version) ||
+                !string.IsNullOrWhiteSpace(packageUrl) ||
+                !string.IsNullOrWhiteSpace(sha256);
+        }
+
+        return !string.Equals(loaded.Version.Trim(), version.Trim(), StringComparison.Ordinal) ||
+            !string.Equals(loaded.PackageUrl.Trim(), packageUrl.Trim(), StringComparison.Ordinal) ||
+            !string.Equals(loaded.Sha256.Trim(), sha256.Trim(), StringComparison.Ordinal) ||
+            loaded.RequireAuthenticode != requireAuthenticode ||
+            loaded.RollbackAfterMinutes != rollbackMinutes;
     }
 
     private async Task RefreshGitHubAsync()
@@ -219,6 +262,7 @@
 
     private void Apply(UpdateManifest pin)
     {
+        _loadedPin = pin;
         _target = pin.TargetServiceName;
         _version = pin.Version;
         _packageUrl = pin.PackageUrl;
