@@ -2,6 +2,8 @@ using Microsoft.Extensions.Options;
 using SwLicenseWatcher.Agent.Worker;
 using SwLicenseWatcher.Core;
 
+WorkerFatalLog.Register();
+
 if (RemoteAgentUninstaller.TryApplyFromArgs(args))
 {
     return;
@@ -81,4 +83,17 @@ builder.Services.AddSingleton<UserMessageDelivery>();
 builder.Services.AddHostedService<AgentEventStreamService>();
 builder.Services.AddHostedService<Worker>();
 
-await builder.Build().RunAsync();
+try
+{
+    await builder.Build().RunAsync();
+}
+catch (Exception ex) when (ex is not OperationCanceledException)
+{
+    WorkerFatalLog.Write(ex);
+    if (WorkerFatalLog.IsConfigurationError(ex))
+    {
+        return;
+    }
+
+    throw;
+}

@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Headers;
 using Microsoft.Extensions.Options;
 using SwLicenseWatcher.Core;
@@ -71,6 +72,7 @@ public sealed class AgentEventStreamService(
 
         while (!stoppingToken.IsCancellationRequested)
         {
+            var reconnectAfter = TimeSpan.FromSeconds(5);
             try
             {
                 await client.ListenAsync(delivery.DeliverAsync, stoppingToken);
@@ -81,13 +83,14 @@ public sealed class AgentEventStreamService(
             }
             catch (Exception ex)
             {
+                reconnectAfter = ReconnectBase(ex);
                 logger.LogWarning(ex, "User-message event stream failed; reconnecting.");
             }
 
             try
             {
                 await Task.Delay(
-                    JitterDelayCalculator.NextDelay(TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(55)),
+                    JitterDelayCalculator.NextDelay(reconnectAfter, TimeSpan.FromSeconds(55)),
                     stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -96,4 +99,9 @@ public sealed class AgentEventStreamService(
             }
         }
     }
+
+    internal static TimeSpan ReconnectBase(Exception exception) =>
+        exception is HttpRequestException { StatusCode: HttpStatusCode.ServiceUnavailable }
+            ? TimeSpan.FromMinutes(1)
+            : TimeSpan.FromSeconds(5);
 }

@@ -13,7 +13,7 @@ internal static class NativeMethods
     internal const uint WaitObject0 = 0;
     internal const uint WaitTimeout = 0x00000102;
 
-    [DllImport("wtsapi32.dll", SetLastError = true)]
+    [DllImport("wtsapi32.dll", EntryPoint = "WTSEnumerateSessionsW", SetLastError = true)]
     internal static extern bool WTSEnumerateSessions(
         nint hServer,
         int reserved,
@@ -42,17 +42,20 @@ internal static class NativeMethods
     [DllImport("userenv.dll", SetLastError = true)]
     internal static extern bool DestroyEnvironmentBlock(nint lpEnvironment);
 
-    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    internal static extern bool CreateProcessAsUser(
+    // BOOL and string arguments stay as ints and pointers. CreateProcessAsUserW writes into the
+    // command-line buffer, and a marshalled string or a STARTUPINFO with string fields can smash
+    // the stack cookie (0xc0000409) under Native AOT.
+    [DllImport("advapi32.dll", EntryPoint = "CreateProcessAsUserW", SetLastError = true)]
+    internal static extern int CreateProcessAsUser(
         nint hToken,
-        string lpApplicationName,
-        string lpCommandLine,
+        nint lpApplicationName,
+        nint lpCommandLine,
         nint lpProcessAttributes,
         nint lpThreadAttributes,
-        bool bInheritHandles,
+        int bInheritHandles,
         uint dwCreationFlags,
         nint lpEnvironment,
-        string lpCurrentDirectory,
+        nint lpCurrentDirectory,
         ref StartupInfo lpStartupInfo,
         out ProcessInformation lpProcessInformation);
 
@@ -93,13 +96,13 @@ internal static class NativeMethods
         internal int State;
     }
 
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    [StructLayout(LayoutKind.Sequential)]
     internal struct StartupInfo
     {
         internal int cb;
-        internal string? lpReserved;
-        internal string? lpDesktop;
-        internal string? lpTitle;
+        internal nint lpReserved;
+        internal nint lpDesktop;
+        internal nint lpTitle;
         internal int dwX;
         internal int dwY;
         internal int dwXSize;

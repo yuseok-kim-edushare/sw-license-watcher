@@ -100,6 +100,10 @@ public sealed class UserSessionToastProcessStarter : IToastHelperProcessStarter
         var userToken = nint.Zero;
         var primaryToken = nint.Zero;
         var environment = nint.Zero;
+        var applicationName = nint.Zero;
+        var commandLine = nint.Zero;
+        var desktop = nint.Zero;
+        var workingDirectory = nint.Zero;
         var processInfo = new NativeMethods.ProcessInformation();
         try
         {
@@ -119,26 +123,40 @@ public sealed class UserSessionToastProcessStarter : IToastHelperProcessStarter
                 return null;
             }
 
-            NativeMethods.CreateEnvironmentBlock(out environment, primaryToken, false);
+            var creationFlags = NativeMethods.CreateNoWindow;
+            if (NativeMethods.CreateEnvironmentBlock(out environment, primaryToken, false))
+            {
+                creationFlags |= NativeMethods.CreateUnicodeEnvironment;
+            }
+            else
+            {
+                environment = 0;
+            }
+
+            applicationName = NativeUnicodeBuffer.Alloc(exePath);
+            commandLine = NativeUnicodeBuffer.Alloc(
+                NativeUnicodeBuffer.QuoteCommandLine(exePath, payloadPath),
+                NativeUnicodeBuffer.CommandLineSpareChars);
+            desktop = NativeUnicodeBuffer.Alloc(@"winsta0\default");
+            workingDirectory = NativeUnicodeBuffer.Alloc(Path.GetDirectoryName(exePath) ?? Environment.SystemDirectory);
             var startup = new NativeMethods.StartupInfo
             {
                 cb = Marshal.SizeOf<NativeMethods.StartupInfo>(),
-                lpDesktop = @"winsta0\default"
+                lpDesktop = desktop
             };
-            var commandLine = new string($"\"{exePath}\" \"{payloadPath}\"".ToCharArray());
             var created = NativeMethods.CreateProcessAsUser(
                 primaryToken,
-                exePath,
+                applicationName,
                 commandLine,
                 0,
                 0,
-                false,
-                NativeMethods.CreateUnicodeEnvironment | NativeMethods.CreateNoWindow,
+                0,
+                creationFlags,
                 environment,
-                Path.GetDirectoryName(exePath) ?? Environment.SystemDirectory,
+                workingDirectory,
                 ref startup,
                 out processInfo);
-            if (!created)
+            if (created == 0)
             {
                 return null;
             }
@@ -157,6 +175,11 @@ public sealed class UserSessionToastProcessStarter : IToastHelperProcessStarter
         }
         finally
         {
+            NativeUnicodeBuffer.Free(ref applicationName);
+            NativeUnicodeBuffer.Free(ref commandLine);
+            NativeUnicodeBuffer.Free(ref desktop);
+            NativeUnicodeBuffer.Free(ref workingDirectory);
+
             if (processInfo.hThread != 0)
             {
                 NativeMethods.CloseHandle(processInfo.hThread);

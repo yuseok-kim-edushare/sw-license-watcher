@@ -55,7 +55,17 @@ public sealed class UserToastLauncher(
         {
             var json = JsonSerializer.Serialize(envelope, InventoryJsonSerializerContext.Default.SignedUserToastPayload);
             await File.WriteAllTextAsync(payloadPath, json, cancellationToken);
-            var exit = processStarter.StartAndWait(helper, payloadPath, TimeSpan.FromSeconds(15));
+            int? exit;
+            try
+            {
+                exit = processStarter.StartAndWait(helper, payloadPath, TimeSpan.FromSeconds(15));
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Toast helper could not be started for user message {Id}.", message.Id);
+                return false;
+            }
+
             if (exit == 0)
             {
                 return true;
