@@ -1,6 +1,6 @@
 # GHSA 초안: JWT를 켜고 scope와 role이 비어 있으면 audience 토큰이 관리자이다
 
-상태: 초안. 공개 권고로 제출하지 않음.  
+상태: 초안. 공개 권고로 제출하지 않음. **2026-12-02 코드에서는 닫힘** — `RequiredScope`와 `RequiredRole`이 둘 다 비어 있으면 기동 검증과 `AuthenticateAdminAsync`가 거절한다. Authority와 MetadataAddress는 https만 통과한다. 아래 설명은 2026-10-07 당시 코드이다. 현재 기준은 [../concepts/06-device-crypto-and-trust.md](../concepts/06-device-crypto-and-trust.md).  
 심사 항목: 중간 1.  
 제품: sw-license-watcher API
 
@@ -16,7 +16,7 @@ OAuth 2 리소스 서버를 켜고 `RequiredScope`와 `RequiredRole`을 둘 다 
 | CVSS | `CVSS:3.1/AV:N/AC:H/PR:L/UI:N/S:U/C:H/I:H/A:N` (6.8) |
 | CWE | CWE-862 Missing Authorization |
 | 영향 버전 | JWT 리소스 서버 인증이 있는 릴리스 (0.2.0부터) |
-| 수정 버전 | 없음 |
+| 수정 버전 | 작업 트리에서 닫힘. 이 초안은 릴리스 번호를 적지 않음 |
 
 공격 복잡도를 High로 둔 이유는 기본 구성에서 JWT가 꺼져 있기 때문이다. Authority를 설정하고 두 제약을 비운 운영에서만 성립한다.
 

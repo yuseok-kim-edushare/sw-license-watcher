@@ -1,5 +1,7 @@
 # sw-license-watcher 보안심의 결과
 
+> **기록 시점: 2026-10-07.** 아래 본문은 그날의 정적 검토를 고치지 않은 채 둔 것입니다. 2026-12-02 코드 기준으로 높음 1(빈 기기 증명), 중간 1(JWT scope·role 없이 기동), 낮음 1(개인키 ACL 실패 무시)은 닫혀 있습니다. 높음 2(API `appsettings`와 CA 개인키를 코드가 ACL로 잠그지 않음)는 그대로입니다. GitHub 가져오기의 Authenticode 플래그는 이제 클라이언트 서명을 실제로 할 때만 켜집니다. 현재 동작은 [concepts/06-device-crypto-and-trust.md](concepts/06-device-crypto-and-trust.md)를 보고, 이 파일의 "증명이 비어 있어도 통과한다"를 운영 절차로 옮기지 않습니다.
+
 - 심사일: 2026-10-07
 - 대상: 이 저장소의 현재 구현과 [company-deployment.md](company-deployment.md)의 회사 배포 모델
 - 방법: 소스와 기존 테스트의 정적 검토. 라이브 서버 침투와 비밀 추출은 하지 않았다.

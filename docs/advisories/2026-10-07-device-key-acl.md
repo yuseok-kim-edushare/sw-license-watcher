@@ -1,6 +1,6 @@
 # GHSA 초안: 기기 개인키 ACL 적용 실패를 무시함
 
-상태: 초안. 공개 권고로 제출하지 않음.  
+상태: 초안. 공개 권고로 제출하지 않음. **2026-12-02 코드에서는 개인키에 한해 닫힘** — `RestrictPrivateKey`가 실패하면 파일을 지우고 예외를 던진다. 공개키 파일의 `AllowUsersRead` 반환값은 여전히 보지 않는다. 아래 설명은 2026-10-07 당시 코드이다. 현재 기준은 [../concepts/06-device-crypto-and-trust.md](../concepts/06-device-crypto-and-trust.md).  
 심사 항목: 낮음 1.  
 제품: sw-license-watcher Agent Worker
 
@@ -16,7 +16,7 @@
 | CVSS | `CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:H/I:L/A:N` (5.3) |
 | CWE | CWE-280 Improper Handling of Insufficient Permissions or Privileges |
 | 영향 버전 | 이 ACL 처리가 들어 있는 릴리스 전체 |
-| 수정 버전 | 없음 |
+| 수정 버전 | 개인키 ACL 실패는 작업 트리에서 닫힘. 공개키 ACL 반환값은 여전히 무시. 릴리스 번호는 이 초안이 적지 않음 |
 
 CVSS 수치 구간은 Medium에 걸친다. 권고 심각도는 심사 등급인 Low를 유지한다. ACL API가 실제로 실패해야 성립하고, 성공하면 SYSTEM과 Administrators만 읽는다.
 

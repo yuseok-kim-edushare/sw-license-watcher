@@ -1,6 +1,47 @@
 # sw-license-watcher
 
-.NET 11 기반의 기업용 소프트웨어 라이선스 감시 서비스입니다. 로컬 PC 에이전트는 **Watchdog + Worker**의 투 프로세스 Windows Service 구조를 사용하고, 서버는 **ASP.NET Core API**와 관계형 DB로 소프트웨어 수집과 업데이트 메타데이터를 제공합니다. 기본 엔진은 SQL Server이고, MySQL/MariaDB와 PostgreSQL도 같은 API로 쓸 수 있습니다.
+.NET 11로 만든 회사 PC 설치 소프트웨어 인벤토리·정책 감시입니다. 각 Windows PC는 **Watchdog**와 **Worker** 두 Windows Service(기본 LocalSystem)를 돌리고, 서버는 **ASP.NET Core API**와 관계형 DB(SQL Server 기본, MySQL/MariaDB, PostgreSQL)로 수집·정책·패치 메타데이터를 받습니다. 관리 화면은 API가 같은 출처로 제공하는 Blazor WebAssembly(`/admin`)입니다. 벤더 라이선스 서버를 폴링하지 않습니다. "라이선스"는 설치 사실과 회사/BYO 할당입니다.
+
+이 README는 빌드, 실행, 설정, API의 빠른 레퍼런스입니다. 왜 이렇게 나뉘어 있는지, 큐와 증명과 실패를 어디서 받아들이는지는 [`docs/`](docs/README.md)를 순서대로 읽습니다.
+
+## 목차
+
+- [아키텍처·개념 문서 (`docs/`)](#아키텍처개념-문서-docs)
+- [구현된 핵심 요구사항](#구현된-핵심-요구사항)
+- [프로젝트 구조](#프로젝트-구조)
+- [CI/CD](#cicd)
+- [커스터마이징 포인트](#커스터마이징-포인트)
+- [회사 배포](#회사-배포)
+- [클라이언트 원격 서버 설정](#클라이언트-원격-서버-설정)
+- [필수 보안 및 저장소 설정](#필수-보안-및-저장소-설정)
+- [서버 알림 (웹훅 / SMTP)](#서버-알림-웹훅--smtp)
+- [수동 실행 예시](#수동-실행-예시)
+- [관리자 대시보드](#관리자-대시보드)
+- [소프트웨어 정책과 위반](#소프트웨어-정책과-위반)
+- [범위 밖](#범위-밖)
+- [라이선스](#라이선스)
+
+## 아키텍처·개념 문서 (`docs/`)
+
+1. [00. 인벤토리 감시의 문제와 전체 아키텍처](docs/00-overview-and-architecture.md)
+2. [01. 수집, 정책 매칭, 라이선스 할당](docs/concepts/01-inventory-and-policy.md)
+3. [02. 런타임과 프로세스 모델](docs/concepts/02-runtime-and-process-model.md)
+4. [03. 수집 주기, 로컬 큐, 전달 보장](docs/concepts/03-agent-scheduler-and-queue.md)
+5. [04. 스키마와 저장소](docs/concepts/04-schema-and-storage.md)
+6. [05. 설정, 비밀, 운영 절차](docs/concepts/05-configuration-and-ops.md)
+7. [06. 기기 암호와 신뢰 경계](docs/concepts/06-device-crypto-and-trust.md)
+8. [07. 패치, 서명, 릴리스](docs/concepts/07-patch-signing-and-releases.md)
+9. [08. 알림, 비동기, 부분 실패](docs/concepts/08-async-notifications-and-failure.md)
+10. [09. 테스트, Git, GitHub Actions](docs/concepts/09-tests-git-and-github-actions.md)
+
+배포 명령은 [docs/company-deployment.md](docs/company-deployment.md), 패치 절차는 [docs/patch-management.ko.md](docs/patch-management.ko.md)입니다. 2026-10-07 보안심의는 그날의 기록이고, 현재 신뢰 경계는 [06](docs/concepts/06-device-crypto-and-trust.md)을 봅니다.
+
+```
+[PC] Watchdog ──manifest+ZIP──► Worker 교체 / 롤백
+     Worker ──레지스트리──► DPAPI 큐 ──HTTPS──► API ──► SQL Server | MySQL | PostgreSQL
+                              └─ SSE ◄── API ── wwwroot/admin (브라우저, AdminToken 또는 JWT)
+     Toast.exe ◄── 서명된 payload (사용자 세션)
+```
 
 ## 구현된 핵심 요구사항
 
@@ -82,7 +123,7 @@
 
 ## CI/CD
 
-- **CI (`ci.yaml`)**: `main` 대상 push/PR에서 `windows-latest`로 솔루션 Restore/Build/Test를 검증합니다. `build-test`는 SQL Server LocalDB를 기동한 뒤 회사 스키마 매핑으로 스냅샷·정책·위반·heartbeat 통합 테스트를 돌립니다(로컬에 LocalDB가 없으면 해당 테스트는 skip, CI에서는 실패). `relational-db`는 Ubuntu에서 MySQL 8.4, MariaDB 11.8, PostgreSQL 16으로 같은 통합 시나리오를 돌립니다. 연결 환경 변수가 없으면 해당 테스트는 skip입니다. 이와 병행해 win-x64 Native AOT publish를 수행합니다. `linux-api`는 Ubuntu에서 API만 linux-x64 Native AOT로 publish한 뒤 DB 없이 `/health` 503을 확인합니다. AOT 스모크는 의도적으로 DB 없이 `/health` 503을 확인합니다. IL trim/AOT 경고는 자체 코드(SwLicenseWatcher.*)에서 발생하면 실패하고, `Microsoft.Data.SqlClient` 등 서드파티 어셈블리 경고는 요약만 보고합니다. 산출된 native 실행 파일을 smoke-run합니다. Dependabot PR이 build-test, aot-publish, relational-db, linux-api를 모두 통과하면 auto-merge 워크플로우를 트리거합니다.
+- **CI (`ci.yaml`)**: `main` 대상 push/PR에서 `windows-latest`로 솔루션 Restore/Build/Test를 검증합니다. `**/*.md`만 바뀐 커밋은 이 워크플로를 돌리지 않습니다. `build-test`는 SQL Server LocalDB를 기동한 뒤 회사 스키마 매핑으로 스냅샷·정책·위반·heartbeat 통합 테스트를 돌립니다(로컬에 LocalDB가 없으면 해당 테스트는 skip, CI에서는 실패). `relational-db`는 Ubuntu에서 MySQL 8.4, MariaDB 11.8, PostgreSQL 16으로 같은 통합 시나리오를 돌립니다. 연결 환경 변수가 없으면 해당 테스트는 skip입니다. 이와 병행해 win-x64 Native AOT publish를 수행합니다. `linux-api`는 Ubuntu에서 API만 linux-x64 Native AOT로 publish한 뒤 DB 없이 `/health` 503을 확인합니다. AOT 스모크는 의도적으로 DB 없이 `/health` 503을 확인합니다. IL trim/AOT 경고는 자체 코드(SwLicenseWatcher.*)에서 발생하면 실패하고, `Microsoft.Data.SqlClient` 등 서드파티 어셈블리 경고는 요약만 보고합니다. 산출된 native 실행 파일을 smoke-run합니다. Dependabot PR이 build-test, aot-publish, relational-db, linux-api를 모두 통과하면 auto-merge 워크플로우를 트리거합니다.
 - **CD (`cd.yaml`)**: `main`에서 CI가 성공하면 다음 릴리스 버전을 먼저 계산합니다(최신 `x.y.z` 태그 patch+1). 커밋 메시지 `Update Version To x.y.z`(대소문자·공백 무시, 선택적 `v`)가 있으면 그 버전으로 재정의하고, Actions에서 CD를 `workflow_dispatch`로 돌릴 때 `version` 입력을 넣어도 됩니다. 그 버전으로 `Agent.Watchdog`/`Agent.Worker` Native AOT와 API Native AOT(Windows Kestrel·Linux Kestrel·IIS in-process), Setup 런처 AOT, Setup/Packager WinForms self-contained를 publish하고, 에이전트와 API 폴더에 `.version`을 씁니다. Linux API는 Ubuntu에서 컴파일합니다. GitHub 시크릿 `SIGNING_CERTIFICATE_PFX_BASE64`·`SIGNING_CERTIFICATE_PASSWORD`(선택 `SIGNING_TIMESTAMP_URL`)가 있으면 EXE/DLL에 Authenticode 서명을 합니다. Release 자산은 전체 구성 `SwLicenseWatcher-{version}.zip`(API·에이전트·Packager·Setup), Worker·Watchdog 자체 패치용 `SwLicenseWatcher.Agent.Worker-{version}.zip`, API 없이 더 작은 IT용 `SwLicenseWatcher.Packager-{version}.zip`, 서버 패키지 `SwLicenseWatcher.Api.win-x64-{version}.zip`·`SwLicenseWatcher.Api.iis-win-x64-{version}.zip`·`SwLicenseWatcher.Api.linux-x64-{version}.zip`, `SHA256SUMS.txt`입니다. OAuth 2 Resource Server(JWT) 관리자 인증은 0.2.0부터입니다.
 
 Release ZIP 구조:
@@ -423,6 +464,19 @@ Worker/Watchdog는 진단용으로 1회 실행 모드도 지원합니다. 콘텐
 dotnet run --project src/SwLicenseWatcher.Agent.Worker -- --Agent:RunOnceForDiagnostics=true
 dotnet run --project src/SwLicenseWatcher.Agent.Watchdog -- --Watchdog:RunOnceForDiagnostics=true
 ```
+
+## 범위 밖
+
+| 항목 | 현재 |
+|---|---|
+| 벤더 라이선스 서버, SCCM 대체 동기화 | 없음. 레지스트리 설치 사실과 회사 분류·할당 |
+| `Win32_Product` / WMI | 의도적으로 사용하지 않음 |
+| 직원 SSO, BFF, Portal | 없음. [docs/oidc-auth-design.ko.md](docs/oidc-auth-design.ko.md)는 미구현 설계 |
+| 다중 API 인스턴스의 SSE·알림 버스 | 없음. 허브와 알림 채널은 프로세스 메모리 |
+| OpenTelemetry / Prometheus | 없음. `GET /health`는 DB `SELECT 1`만 |
+| 스냅샷 이력 | 없음. PC당 현재 설치 목록 |
+| API가 자기 실행 파일을 교체 | 없음. Windows/Linux 업데이트 도우미 |
+| 설치 디렉터리·CA 키 ACL을 코드가 좁힘 | 없음. 운영에서 잠급니다. [06](docs/concepts/06-device-crypto-and-trust.md) |
 
 ## 라이선스
 

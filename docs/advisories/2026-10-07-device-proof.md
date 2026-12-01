@@ -1,6 +1,6 @@
 # GHSA 초안: 기기 증명 없이 수집과 하트비트가 통과함
 
-상태: 초안. 공개 권고로 제출하지 않음.  
+상태: 초안. 공개 권고로 제출하지 않음. **2026-12-02 코드에서는 닫힘** — `DeviceEnrollmentService`가 빈 증명을 거절하고, 등록된 기기는 저장된 공개키와 비교한다. 아래 설명은 2026-10-07 당시 코드이다. 현재 기준은 [../concepts/06-device-crypto-and-trust.md](../concepts/06-device-crypto-and-trust.md).  
 심사 항목: 높음 1.  
 제품: sw-license-watcher API
 
@@ -16,7 +16,7 @@
 | CVSS | `CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:L/I:H/A:L` (7.5) |
 | CWE | CWE-287 Improper Authentication |
 | 영향 버전 | 이 수집 경로가 들어 있는 릴리스 전체 |
-| 수정 버전 | 없음 |
+| 수정 버전 | 작업 트리에서 닫힘. 이 초안은 릴리스 번호를 적지 않음 |
 
 ## 설명
 
