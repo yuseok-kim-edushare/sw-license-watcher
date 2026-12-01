@@ -14,7 +14,7 @@ Linux API 호스트는 이 서명을 수행하지 못합니다. 에이전트 패
 
 1. Artifact Signing 계정과 인증서 프로필을 만듭니다. 인증서는 짧은 기간만 유효하므로 타임스탬프가 필요합니다. 서버는 `http://timestamp.acs.microsoft.com`을 기본으로 씁니다.
 2. API 프로세스가 쓰는 ID에 **Artifact Signing Certificate Profile Signer** 역할을 줍니다. Windows 서비스(LocalSystem)는 VM의 관리 ID를 쓸 수 있습니다. IIS는 그 앱 풀 ID가 같은 역할을 가져야 합니다.
-3. 클라이언트 비밀은 `appsettings.json`에 넣지 않습니다. `signtool`이 로드하는 `Azure.CodeSigning.Dlib.dll`은 프로세스의 `DefaultAzureCredential`로 Azure에 접속합니다. 관리 ID를 쓸 수 없으면 서비스 또는 앱 풀 환경 변수로 자격 증명을 줍니다. 예시 키는 `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`입니다. 값은 이 문서에 적지 않습니다.
+3. 클라이언트 비밀과 클라이언트 인증서(경로·PFX 암호)는 `appsettings.json`에 넣지 않습니다. `signtool`이 로드하는 `Azure.CodeSigning.Dlib.dll`은 프로세스의 `DefaultAzureCredential`로 Azure에 접속합니다. 관리 ID를 쓸 수 없으면 서비스 또는 앱 풀 환경 변수로 자격 증명을 줍니다. 앱 비밀은 `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`입니다. 앱 인증서는 같은 테넌트·클라이언트 ID에 `AZURE_CLIENT_CERTIFICATE_PATH`(PEM 또는 PFX)를 두고, PFX이면 `AZURE_CLIENT_CERTIFICATE_PASSWORD`를 함께 둡니다. 두 방식을 같이 두면 `EnvironmentCredential`은 비밀을 선택합니다. 값은 이 문서에 적지 않습니다.
 
 ## 서버에 둘 도구
 
@@ -69,10 +69,12 @@ signtool sign /fd SHA256 /tr http://timestamp.acs.microsoft.com /td SHA256 /dlib
 
 1. 회사 테넌트에 Artifact Signing 리소스와 회사 인증서 프로필을 만듭니다. 계정 지역에 맞는 HTTPS endpoint를 기록합니다.
 2. API 서비스가 쓰는 ID에 Artifact Signing Certificate Profile Signer 역할을 인증서 프로필 범위에서 부여합니다. Azure VM에서는 시스템/사용자 할당 관리 ID를 권장합니다. IIS에서는 앱 풀 ID, Windows Service에서는 서비스 로그온 계정 또는 VM 관리 ID를 정확히 확인합니다.
-3. 관리 ID를 쓸 수 없으면 `DefaultAzureCredential`이 인식하는 앱 등록 자격 증명을 서비스 환경에만 넣습니다. 비밀은 `appsettings.json`이나 저장소에 넣지 않습니다.
+3. 관리 ID를 쓸 수 없으면 `DefaultAzureCredential`이 인식하는 앱 등록 자격 증명을 서비스 환경에만 넣습니다. 클라이언트 비밀, 인증서 경로, PFX 암호는 `appsettings.json`이나 저장소에 넣지 않습니다. 앱 비밀과 앱 인증서 중 하나만 둡니다. 둘 다 있으면 `EnvironmentCredential`은 비밀을 선택합니다.
    - `AZURE_TENANT_ID`: 회사 Entra 테넌트 ID
    - `AZURE_CLIENT_ID`: 앱 등록 또는 사용자 할당 관리 ID 클라이언트 ID
-   - `AZURE_CLIENT_SECRET`: 앱 등록 비밀(관리 ID에서는 불필요)
+   - `AZURE_CLIENT_SECRET`: 앱 등록 비밀. 관리 ID나 인증서 방식에서는 비워 둡니다.
+   - `AZURE_CLIENT_CERTIFICATE_PATH`: 앱 등록 클라이언트 인증서 파일. PEM 또는 PFX. API 서비스 계정만 읽도록 ACL을 제한합니다.
+   - `AZURE_CLIENT_CERTIFICATE_PASSWORD`: PFX 암호. PEM이면 생략합니다. 클라이언트 비밀과 같은 급의 비밀입니다.
 4. 서비스 환경에는 회사의 구독 ID가 아니라 Dlib이 선택할 올바른 Azure tenant/client ID를 넘깁니다. `Endpoint`, `AccountName`, `CertificateProfileName`은 비밀이 아니지만, 운영 파일의 ACL은 서비스 관리자만 읽도록 제한합니다.
 5. 필요한 경우 회사 방화벽에서 Artifact Signing endpoint와 RFC 3161 timestamp endpoint의 HTTPS 아웃바운드를 허용합니다. Azure 서비스 태그/FQDN 정책은 회사 네트워크 기준으로 적용합니다.
 
@@ -96,7 +98,12 @@ Windows에서 회사 계정으로 ZIP 내용을 먼저 서명하려면 ZIP을 �
 ```powershell
 $env:AZURE_TENANT_ID = '<company-tenant-id>'
 $env:AZURE_CLIENT_ID = '<signing-app-client-id>'
-# 관리 ID가 아니고 앱 비밀 방식이면 서비스 자격 증명 저장소에서만 읽어 설정합니다.
+# 관리 ID가 아니면 앱 비밀 또는 앱 인증서 중 하나만 서비스 자격 증명 저장소에서 읽어 설정합니다.
+# 앱 비밀:
+#   $env:AZURE_CLIENT_SECRET = '<from-secret-store>'
+# 앱 인증서 (PEM 또는 PFX). PFX이면 암호도 설정합니다. 인증서 파일은 API 서비스 계정만 읽게 둡니다.
+#   $env:AZURE_CLIENT_CERTIFICATE_PATH = 'C:\Secrets\signing-app.pfx'
+#   $env:AZURE_CLIENT_CERTIFICATE_PASSWORD = '<from-secret-store>'
 
 .\deploy\scripts\Sign-AgentArtifacts.ps1 `
   -ArtifactPath C:\Temp\agent-worker-extracted `
@@ -116,5 +123,5 @@ $env:AZURE_CLIENT_ID = '<signing-app-client-id>'
 - 새 ZIP SHA-256이 manifest와 일치함
 - Watchdog가 `RequireAuthenticode=true` 패키지를 적용함
 - 직원 PC 신뢰 저장소에 회사 코드 서명 체인 정책이 반영됨
-- 서비스 계정 외 계정이 Azure 클라이언트 비밀, Dlib metadata, 서명 도구 경로의 비밀 파일을 읽지 못함
+- 서비스 계정 외 계정이 Azure 클라이언트 비밀, 클라이언트 인증서 파일과 PFX 암호, Dlib metadata, 서명 도구 경로의 비밀 파일을 읽지 못함
 - Azure 활동 로그에서 서명 요청 주체와 RBAC 범위를 확인함
