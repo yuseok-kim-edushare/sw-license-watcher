@@ -107,7 +107,7 @@ API는 서버에서만 호스팅합니다. PC 에이전트 설치 대상이 아�
 | `Updates:Worker:PackageUrl` | 예 | 기동 시드용 절대 HTTPS URI. 살아 있는 핀은 DB이며 `/admin` **업데이트** 또는 `PUT /api/updates/worker/manifest`로 바꿈. GitHub에서 가져오면 캐시된 패키지 URL로 바뀜 |
 | `Updates:GitHub:Owner` / `Repository` | | GitHub 저장소. 비우면 가져오기 UI는 숨겨지고 수동 핀만 사용 |
 | `Updates:GitHub:Token` | 비공개 repo | `repo` 범위 PAT. 공개 저장소는 비워도 됨 |
-| `Updates:GitHub:PackageDirectory` | | Worker ZIP 캐시 폴더. 기본은 API 콘텐츠 루트의 `update-packages` |
+| `Updates:GitHub:PackageDirectory` | | Worker ZIP과 설치 관리자 ZIP 캐시 폴더. 기본은 API 콘텐츠 루트의 `update-packages` |
 | `Updates:Worker:Sha256` | | 시드용. 64자 hex 또는 플레이스홀더. 첫 패키지 전까지 플레이스홀더라도 API는 기동함 |
 | `Updates:Worker:Version` | | 시드용. Watchdog는 DB 핀의 Version을 Worker `.version`과 비교 |
 | `Updates:Worker:RequireAuthenticode` | | 시드용. `Signing:Artifact`가 구성되지 않으면 패키지 가져오기가 이 값을 `false`로 저장한다. 구성되면 서명한 뒤 `true`로 저장한다 |
@@ -381,6 +381,8 @@ powershell.exe -ExecutionPolicy Bypass -File Uninstall-Agent.ps1 `
 Watchdog이 서버 `GET /api/updates/worker/manifest`를 읽고 Worker를 교체합니다. 패키지 URL은 HTTPS여야 합니다. Release의 `SwLicenseWatcher.Agent.Worker-{version}.zip`은 Worker 실행 파일이 있는 폴더에 `watchdog-update/`를 함께 두고, Worker 실행 파일은 하나여야 합니다. 설치된 Watchdog는 그 폴더만 복사하므로, 다음 버전 ZIP이면 Watchdog 파일도 같이 전달됩니다. Watchdog는 Worker를 멈추고 백업한 뒤 교체하고, health가 확인되면 커밋 표시를 남깁니다. 그다음 Worker가 Watchdog를 백업하고 교체한 뒤 서비스를 다시 시작합니다. 예전 Worker-only ZIP은 `watchdog-update/`가 없어 Worker만 갱신합니다.
 
 appsettings `Updates:Worker`는 **기동 시드**입니다. 테이블에 행이 없을 때만 복사되고, 이후 핀은 DB가 권위입니다. 파일을 고쳐도 이미 시드된 핀은 바뀌지 않습니다.
+
+설치 관리자 배포 기준은 같은 핀 테이블의 `SwLicenseWatcher.Packager` 행입니다. `/admin` **업데이트**에서 읽습니다. GitHub에서 가져오면 `SwLicenseWatcher.Packager-{version}.zip`을 캐시하고, 그 ZIP은 관리자 토큰이 있는 `GET /api/updates/installer/package/{version}`으로만 받습니다. 시드 설정은 없고, 행이 없으면 화면은 비어 있습니다. Watchdog는 이 행을 따르지 않습니다.
 
 가져오기, 서명, 핀, API 서버 패치, 롤백 순서는 [patch-management.ko.md](patch-management.ko.md)에 있습니다. Azure Artifact Signing 계정과 `signtool` 호출은 [artifact-signing.ko.md](artifact-signing.ko.md)에 있습니다. `Signing:Artifact`가 구성되지 않으면 서버는 받은 ZIP을 서명하지 않고, 에이전트 핀의 `RequireAuthenticode`는 `false`로 저장됩니다.
 

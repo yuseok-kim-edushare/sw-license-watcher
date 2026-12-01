@@ -118,6 +118,51 @@
     </div>
 </section>
 
+<section class="card">
+    <h2>설치 관리자 배포 기준</h2>
+    <p class="hint">IT가 회사 Setup.exe를 만들 때 기준으로 삼는 Packager ZIP입니다. Worker 핀과 다른 행이고, Watchdog는 이 핀을 읽지 않습니다. 직원 PC에 자동으로 깔리지 않습니다. 캐시된 ZIP은 관리자 토큰으로만 받습니다.</p>
+    @if (!string.IsNullOrEmpty(_installerError))
+    {
+        <p class="error">@_installerError</p>
+    }
+    @if (!string.IsNullOrEmpty(_installerSaved))
+    {
+        <p class="meta">@_installerSaved</p>
+    }
+    @if (_installerChecked && _loadedInstaller is null && string.IsNullOrEmpty(_installerError))
+    {
+        <p class="hint">아직 저장된 배포 기준이 없습니다. 릴리스를 가져오거나 버전, 패키지 URL, SHA-256을 저장하세요.</p>
+    }
+    @if (_githubConfigured)
+    {
+        <div class="form-grid">
+            <label>릴리스
+                <select @bind="_selectedInstallerRelease">
+                    <option value="">최신 릴리스</option>
+                    @foreach (var release in _releases)
+                    {
+                        <option value="@release.Version">@InstallerReleaseLabel(release)</option>
+                    }
+                </select>
+            </label>
+        </div>
+        <div class="form-actions">
+            <button type="button" class="primary" disabled="@(!CanImportInstaller())" @onclick="ImportInstallerAsync">패키지 가져오고 기준 저장</button>
+        </div>
+    }
+    <div class="form-grid">
+        <label>버전<input maxlength="32" @bind="_installerVersion" /></label>
+        <label class="wide">패키지 URL (HTTPS)<input maxlength="2048" @bind="_installerPackageUrl" /></label>
+        <label class="wide">SHA-256<input maxlength="64" @bind="_installerSha256" /></label>
+        <label class="check"><input type="checkbox" @bind="_installerAuthenticode" />Authenticode 필수</label>
+    </div>
+    <div class="form-actions">
+        <button type="button" class="primary" @onclick="SaveInstallerAsync">기준 저장</button>
+        <button type="button" @onclick="ReloadInstallerAsync">다시 읽기</button>
+        <button type="button" disabled="@(string.IsNullOrWhiteSpace(_installerVersion))" @onclick="DownloadInstallerAsync">캐시된 ZIP 받기</button>
+    </div>
+</section>
+
 @code {
     private string _target = "";
     private string _version = "";
@@ -140,6 +185,16 @@
     private string _serverError = "";
     private string _serverMessage = "";
     private bool _serverBusy;
+    private UpdateManifest? _loadedInstaller;
+    private bool _installerChecked;
+    private string _installerVersion = "";
+    private string _installerPackageUrl = "";
+    private string _installerSha256 = "";
+    private bool _installerAuthenticode;
+    private string _installerSaved = "";
+    private string _installerError = "";
+    private string _selectedInstallerRelease = "";
+    private bool _importingInstaller;
 
     public override async Task RefreshAsync()
     {
@@ -150,6 +205,7 @@
             Apply(await Api.GetWorkerUpdatePinAsync());
         }, message => Error = message);
         await RefreshGitHubAsync();
+        await RefreshInstallerAsync(clearSaved: true);
         await RefreshServerAsync();
         if (succeeded)
         {
@@ -170,6 +226,17 @@
         }
 
         await RefreshGitHubAsync();
+        if (!HasUnsavedPinChanges(
+            _loadedInstaller,
+            _installerVersion,
+            _installerPackageUrl,
+            _installerSha256,
+            _installerAuthenticode,
+            InstallerDeploymentPin.StoredRollbackAfterMinutes))
+        {
+            await RefreshInstallerAsync();
+        }
+
         await RefreshServerAsync();
         if (pinSucceeded)
         {
@@ -349,5 +416,136 @@
         var cached = release.Cached ? " · 캐시됨" : "";
         var ready = release.HasWorkerPackage && release.HasChecksums ? "" : " · 자산 없음";
         return $"{release.Version}{cached}{ready}";
+    }
+
+    private Task ReloadInstallerAsync() => RefreshInstallerAsync(clearSaved: true);
+
+    private async Task RefreshInstallerAsync(bool clearSaved = false)
+    {
+        _installerError = "";
+        if (clearSaved)
+        {
+            _installerSaved = "";
+        }
+
+        await Requests.RunAsync(async () =>
+        {
+            var pin = await Api.GetInstallerDeploymentPinAsync();
+            _installerChecked = true;
+            if (pin is null)
+            {
+                _loadedInstaller = null;
+                _installerVersion = "";
+                _installerPackageUrl = "";
+                _installerSha256 = "";
+                _installerAuthenticode = false;
+                return;
+            }
+
+            ApplyInstaller(pin);
+        }, message => _installerError = message);
+    }
+
+    private async Task ImportInstallerAsync()
+    {
+        _installerError = "";
+        _installerSaved = "";
+        _importingInstaller = true;
+        try
+        {
+            await Requests.RunAsync(async () =>
+            {
+                var imported = await Api.ImportGitHubInstallerUpdateAsync(
+                    new GitHubWorkerUpdateImportRequest(
+                        string.IsNullOrWhiteSpace(_selectedInstallerRelease) ? null : _selectedInstallerRelease,
+                        UpdatePin: true));
+                var pin = await Api.GetInstallerDeploymentPinAsync();
+                if (pin is not null)
+                {
+                    ApplyInstaller(pin);
+                }
+
+                _installerChecked = true;
+                _installerSaved = $"GitHub {imported.Version} 설치 관리자 패키지를 가져왔습니다. 주소는 {imported.PackageUrl}입니다.";
+            }, message => _installerError = message);
+        }
+        finally
+        {
+            _importingInstaller = false;
+        }
+    }
+
+    private async Task SaveInstallerAsync()
+    {
+        _installerError = "";
+        _installerSaved = "";
+        var request = new UpdateManifest(
+            InstallerDeploymentPin.TargetName,
+            _installerVersion.Trim(),
+            _installerPackageUrl.Trim(),
+            _installerSha256.Trim(),
+            _installerAuthenticode,
+            InstallerDeploymentPin.StoredRollbackAfterMinutes);
+        await Requests.RunAsync(async () =>
+        {
+            var saved = await Api.PutInstallerDeploymentPinAsync(request);
+            ApplyInstaller(saved);
+            _installerChecked = true;
+            _installerSaved = $"설치 관리자 배포 기준이 {saved.Version}으로 저장되었습니다. IT는 이 버전의 Packager ZIP으로 회사 Setup.exe를 만듭니다.";
+        }, message => _installerError = message);
+    }
+
+    private async Task DownloadInstallerAsync()
+    {
+        _installerError = "";
+        await Requests.RunAsync(
+            () => Api.DownloadInstallerPackageAsync(_installerVersion),
+            message => _installerError = message);
+    }
+
+    private void ApplyInstaller(UpdateManifest pin)
+    {
+        _loadedInstaller = pin;
+        _installerVersion = pin.Version;
+        _installerPackageUrl = pin.PackageUrl;
+        _installerSha256 = pin.Sha256;
+        _installerAuthenticode = pin.RequireAuthenticode;
+    }
+
+    private bool CanImportInstaller() =>
+        CanImportInstallerRelease(_importingInstaller, _selectedInstallerRelease, _releases);
+
+    internal static bool CanImportInstallerRelease(
+        bool importing,
+        string selectedRelease,
+        IReadOnlyList<GitHubWorkerReleaseSummary> releases)
+    {
+        if (importing)
+        {
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(selectedRelease))
+        {
+            return true;
+        }
+
+        foreach (var release in releases)
+        {
+            if (!string.Equals(release.Version, selectedRelease, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            return release.HasPackagerPackage && release.HasChecksums;
+        }
+
+        return true;
+    }
+
+    private static string InstallerReleaseLabel(GitHubWorkerReleaseSummary release)
+    {
+        var ready = release.HasPackagerPackage && release.HasChecksums ? "" : " · 설치본 없음";
+        return $"{release.Version}{ready}";
     }
 }

@@ -25,7 +25,13 @@ public class WorkerUpdatePackageStoreTests : IDisposable
 
         Assert.True(store.TryGetPackagePath("1.2.3", out var path));
         Assert.Equal("worker-zip", await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
+        await using var packager = new MemoryStream("packager-zip"u8.ToArray());
+        await store.SavePackagerPackageAsync("v1.2.3", packager, CancellationToken.None);
+        Assert.True(store.TryGetPackagerPackagePath("1.2.3", out var packagerPath));
+        Assert.Equal("packager-zip", await File.ReadAllTextAsync(packagerPath, TestContext.Current.CancellationToken));
+        Assert.NotEqual(path, packagerPath);
         Assert.False(store.TryGetPackagePath("../evil", out _));
+        Assert.False(store.TryGetPackagerPackagePath("../evil", out _));
         Assert.False(store.TryGetPackagePath("missing", out _));
     }
 
@@ -85,6 +91,14 @@ public class WorkerUpdatePackageUrlsTests
             Assert.Equal(
                 "https://api.example.local/api/updates/worker/package/1.2.3",
                 WorkerUpdatePackageUrls.WithLocalPackageUrlIfCached(pin, http.Request, store).PackageUrl);
+            Assert.Equal(
+                pin.PackageUrl,
+                WorkerUpdatePackageUrls.WithLocalInstallerPackageUrlIfCached(pin, http.Request, store).PackageUrl);
+
+            File.WriteAllBytes(Path.Combine(root, "SwLicenseWatcher.Packager-1.2.3.zip"), [2]);
+            Assert.Equal(
+                "https://api.example.local/api/updates/installer/package/1.2.3",
+                WorkerUpdatePackageUrls.WithLocalInstallerPackageUrlIfCached(pin, http.Request, store).PackageUrl);
         }
         finally
         {
@@ -127,6 +141,38 @@ public class GitHubWorkerUpdateImporterTests : IDisposable
     }
 
     [Fact]
+    public async Task ImportInstallerAsync_caches_the_packager_zip_and_leaves_the_worker_pin()
+    {
+        var zip = "packager-package"u8.ToArray();
+        var sha = Convert.ToHexString(SHA256.HashData(zip)).ToLowerInvariant();
+        var sums = $"{sha}  SwLicenseWatcher.Packager-1.2.3.zip{Environment.NewLine}";
+        var store = new MemoryPinStore();
+        var importer = CreateImporter(new GitHubHandler(zip, sums), store);
+
+        var imported = await importer.ImportInstallerAsync(
+            new GitHubWorkerUpdateImportRequest("1.2.3"),
+            version => $"https://license.contoso.local/api/updates/installer/package/{version}",
+            CancellationToken.None);
+
+        Assert.Equal("1.2.3", imported.Version);
+        Assert.Equal(sha, imported.Sha256);
+        Assert.True(imported.Pinned);
+        Assert.Equal("https://license.contoso.local/api/updates/installer/package/1.2.3", imported.PackageUrl);
+        var installer = store.PinFor(InstallerDeploymentPin.TargetName);
+        Assert.NotNull(installer);
+        Assert.Equal(InstallerDeploymentPin.TargetName, installer.TargetServiceName);
+        Assert.Equal(sha, installer.Sha256);
+        Assert.Equal(InstallerDeploymentPin.StoredRollbackAfterMinutes, installer.RollbackAfterMinutes);
+        Assert.Equal("0.0.1", store.Pin?.Version);
+        Assert.Equal(
+            "packager-package",
+            await File.ReadAllTextAsync(
+                Path.Combine(_root, "SwLicenseWatcher.Packager-1.2.3.zip"),
+                TestContext.Current.CancellationToken));
+        Assert.False(File.Exists(Path.Combine(_root, "SwLicenseWatcher.Agent.Worker-1.2.3.zip")));
+    }
+
+    [Fact]
     public async Task GetSourceAsync_marks_cached_releases()
     {
         var zip = "worker-package"u8.ToArray();
@@ -146,6 +192,7 @@ public class GitHubWorkerUpdateImporterTests : IDisposable
         Assert.Equal("1.2.3", release.Version);
         Assert.True(release.HasWorkerPackage);
         Assert.True(release.HasChecksums);
+        Assert.True(release.HasPackagerPackage);
         Assert.True(release.Cached);
     }
 
@@ -251,6 +298,7 @@ public class GitHubWorkerUpdateImporterTests : IDisposable
         });
         var http = new HttpClient(handler) { BaseAddress = new Uri("https://api.github.com/") };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("SwLicenseWatcher.Api.Tests");
+        var storage = Options.Create(new SqlServerStorageOptions { ConnectionString = "Server=.;" });
         var pinService = new WorkerUpdatePinService(
             pins,
             Options.Create(new UpdateManifestOptions
@@ -262,12 +310,13 @@ public class GitHubWorkerUpdateImporterTests : IDisposable
                 RequireAuthenticode = false,
                 RollbackAfterMinutes = 10
             }),
-            Options.Create(new SqlServerStorageOptions { ConnectionString = "Server=.;" }),
+            storage,
             NullLogger<WorkerUpdatePinService>.Instance);
         return new GitHubWorkerUpdateImporter(
             new GitHubReleaseClient(http, githubOptions),
             new WorkerUpdatePackageStore(githubOptions, new StubHostEnvironment(_root)),
             pinService,
+            new InstallerUpdatePinService(pins, storage),
             githubOptions,
             signer ?? DisabledUpdatePackageSigner.Instance,
             unsignedPackages ?? new RecordingUnsignedPackageNotifier(),
@@ -318,6 +367,12 @@ public class GitHubWorkerUpdateImporterTests : IDisposable
                   "size": 14
                 },
                 {
+                  "name": "SwLicenseWatcher.Packager-1.2.3.zip",
+                  "url": "https://api.github.com/repos/org/repo/releases/assets/3",
+                  "browser_download_url": "https://github.com/org/repo/releases/download/1.2.3/SwLicenseWatcher.Packager-1.2.3.zip",
+                  "size": 16
+                },
+                {
                   "name": "SHA256SUMS.txt",
                   "url": "https://api.github.com/repos/org/repo/releases/assets/2",
                   "browser_download_url": "https://github.com/org/repo/releases/download/1.2.3/SHA256SUMS.txt",
@@ -352,20 +407,28 @@ public class GitHubWorkerUpdateImporterTests : IDisposable
 
     private sealed class MemoryPinStore : IWorkerUpdatePinStore
     {
-        public UpdateManifest? Pin { get; private set; } = new(
-            "SwLicenseWatcher.Agent.Worker",
-            "0.0.1",
-            "https://example.local/worker.zip",
-            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            true,
-            10);
+        private readonly Dictionary<string, UpdateManifest> _pins = new(StringComparer.Ordinal)
+        {
+            ["SwLicenseWatcher.Agent.Worker"] = new(
+                "SwLicenseWatcher.Agent.Worker",
+                "0.0.1",
+                "https://example.local/worker.zip",
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                true,
+                10)
+        };
+
+        public UpdateManifest? Pin => PinFor("SwLicenseWatcher.Agent.Worker");
+
+        public UpdateManifest? PinFor(string targetServiceName) =>
+            _pins.TryGetValue(targetServiceName, out var pin) ? pin : null;
 
         public Task<UpdateManifest?> GetWorkerUpdatePinAsync(string targetServiceName, CancellationToken cancellationToken) =>
-            Task.FromResult(Pin);
+            Task.FromResult(PinFor(targetServiceName));
 
         public Task<UpdateManifest> UpsertWorkerUpdatePinAsync(UpdateManifest pin, CancellationToken cancellationToken)
         {
-            Pin = pin;
+            _pins[pin.TargetServiceName] = pin;
             return Task.FromResult(pin);
         }
 

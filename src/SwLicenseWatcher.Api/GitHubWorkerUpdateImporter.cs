@@ -8,6 +8,7 @@ internal sealed class GitHubWorkerUpdateImporter(
     GitHubReleaseClient gitHub,
     WorkerUpdatePackageStore packages,
     WorkerUpdatePinService workerPin,
+    InstallerUpdatePinService installerPin,
     IOptions<GitHubUpdateOptions> options,
     IUpdatePackageSigner signer,
     IUnsignedPackageNotifier unsignedPackages,
@@ -38,7 +39,8 @@ internal sealed class GitHubWorkerUpdateImporter(
                     release.PublishedAt,
                     HasNamedAsset(release, zipName),
                     HasNamedAsset(release, WorkerUpdatePackageNames.ChecksumAssetName),
-                    packages.TryGetPackagePath(version, out _)));
+                    packages.TryGetPackagePath(version, out _),
+                    HasNamedAsset(release, WorkerUpdatePackageNames.PackagerZipFileName(version))));
             }
 
             return new GitHubUpdateSourceResponse(true, configured.Owner.Trim(), configured.Repository.Trim(), summaries);
@@ -70,15 +72,110 @@ internal sealed class GitHubWorkerUpdateImporter(
         Func<string, string> packageUrlForVersion,
         CancellationToken cancellationToken)
     {
-        var release = await ResolveReleaseAsync(request.Version, cancellationToken);
+        var imported = await ImportReleaseZipAsync(
+            request.Version,
+            "Worker",
+            WorkerUpdatePackageNames.WorkerZipFileName,
+            packages.SavePackageAsync,
+            cancellationToken);
+        var packageUrl = packageUrlForVersion(imported.Version);
+        if (string.IsNullOrWhiteSpace(packageUrl))
+        {
+            packageUrl = imported.SourceUrl;
+        }
+
+        var pin = await workerPin.GetEffectiveAsync(cancellationToken);
+        var updated = pin with
+        {
+            Version = imported.Version,
+            PackageUrl = packageUrl,
+            Sha256 = imported.Sha256,
+            RequireAuthenticode = signer.ShouldSignClient
+        };
+        var pinned = request.UpdatePin;
+        if (pinned)
+        {
+            if (!UpdateManifestValidator.TryValidate(updated, out var validationError))
+            {
+                throw new GitHubReleaseImportException(System.Net.HttpStatusCode.BadRequest, validationError);
+            }
+
+            await workerPin.SaveAsync(updated, cancellationToken);
+        }
+
+        logger.LogInformation("Imported Worker update package {Version} from GitHub.", imported.Version);
+        return new GitHubWorkerUpdateImportResponse(
+            imported.Version,
+            packageUrl,
+            imported.Sha256,
+            imported.SourceUrl,
+            pinned,
+            ServedByApi: !string.Equals(packageUrl, imported.SourceUrl, StringComparison.Ordinal));
+    }
+
+    public async Task<GitHubWorkerUpdateImportResponse> ImportInstallerAsync(
+        GitHubWorkerUpdateImportRequest request,
+        Func<string, string> packageUrlForVersion,
+        CancellationToken cancellationToken)
+    {
+        if (!installerPin.HasDatabase)
+        {
+            throw new GitHubReleaseImportException(
+                System.Net.HttpStatusCode.BadRequest,
+                "The installer deployment pin requires an inventory database.");
+        }
+
+        var imported = await ImportReleaseZipAsync(
+            request.Version,
+            "installer",
+            WorkerUpdatePackageNames.PackagerZipFileName,
+            packages.SavePackagerPackageAsync,
+            cancellationToken);
+        var packageUrl = packageUrlForVersion(imported.Version);
+        if (string.IsNullOrWhiteSpace(packageUrl))
+        {
+            packageUrl = imported.SourceUrl;
+        }
+
+        var updated = new UpdateManifest(
+            InstallerDeploymentPin.TargetName,
+            imported.Version,
+            packageUrl,
+            imported.Sha256,
+            signer.ShouldSignClient,
+            InstallerDeploymentPin.StoredRollbackAfterMinutes);
+        if (!UpdateManifestValidator.TryValidate(updated, out var validationError, "installer deployment pin"))
+        {
+            throw new GitHubReleaseImportException(System.Net.HttpStatusCode.BadRequest, validationError);
+        }
+
+        await installerPin.SaveAsync(updated, cancellationToken);
+        logger.LogInformation("Imported installer package {Version} from GitHub.", imported.Version);
+        return new GitHubWorkerUpdateImportResponse(
+            imported.Version,
+            packageUrl,
+            imported.Sha256,
+            imported.SourceUrl,
+            Pinned: true,
+            ServedByApi: !string.Equals(packageUrl, imported.SourceUrl, StringComparison.Ordinal));
+    }
+
+    private async Task<(string Version, string Sha256, string SourceUrl)> ImportReleaseZipAsync(
+        string? requestedVersion,
+        string packageLabel,
+        Func<string, string> zipNameForVersion,
+        Func<string, Stream, CancellationToken, Task> savePackage,
+        CancellationToken cancellationToken)
+    {
+        var release = await ResolveReleaseAsync(requestedVersion, cancellationToken);
         if (!WorkerUpdatePackageStore.TryNormalizeVersion(release.TagName, out var version))
         {
             throw new GitHubReleaseImportException(
                 System.Net.HttpStatusCode.BadGateway,
-                "The GitHub release tag is not a safe Worker package version.");
+                $"The GitHub release tag is not a safe {packageLabel} package version.");
         }
 
-        var zipName = WorkerUpdatePackageNames.WorkerZipFileName(version);
+        var zipName = zipNameForVersion(version);
         var zip = FindAsset(release, zipName) ??
             throw new GitHubReleaseImportException(
                 System.Net.HttpStatusCode.NotFound,
@@ -104,7 +201,7 @@ internal sealed class GitHubWorkerUpdateImporter(
                 {
                     throw new GitHubReleaseImportException(
                         System.Net.HttpStatusCode.BadGateway,
-                        "The downloaded Worker package SHA-256 does not match SHA256SUMS.txt.");
+                        $"The downloaded {packageLabel} package SHA-256 does not match SHA256SUMS.txt.");
                 }
             }
 
@@ -131,7 +228,7 @@ internal sealed class GitHubWorkerUpdateImporter(
 
             await using (var file = new FileStream(tempPackage, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
-                await packages.SavePackageAsync(version, file, cancellationToken);
+                await savePackage(version, file, cancellationToken);
             }
         }
         finally
@@ -139,40 +236,7 @@ internal sealed class GitHubWorkerUpdateImporter(
             File.Delete(tempPackage);
         }
 
-        var sourceUrl = zip.BrowserDownloadUrl ?? zip.ApiUrl ?? string.Empty;
-        var packageUrl = packageUrlForVersion(version);
-        if (string.IsNullOrWhiteSpace(packageUrl))
-        {
-            packageUrl = sourceUrl;
-        }
-
-        var pin = await workerPin.GetEffectiveAsync(cancellationToken);
-        var updated = pin with
-        {
-            Version = version,
-            PackageUrl = packageUrl,
-            Sha256 = sha256,
-            RequireAuthenticode = signer.ShouldSignClient
-        };
-        var pinned = request.UpdatePin;
-        if (pinned)
-        {
-            if (!UpdateManifestValidator.TryValidate(updated, out var validationError))
-            {
-                throw new GitHubReleaseImportException(System.Net.HttpStatusCode.BadRequest, validationError);
-            }
-
-            await workerPin.SaveAsync(updated, cancellationToken);
-        }
-
-        logger.LogInformation("Imported Worker update package {Version} from GitHub.", version);
-        return new GitHubWorkerUpdateImportResponse(
-            version,
-            packageUrl,
-            sha256,
-            sourceUrl,
-            pinned,
-            ServedByApi: !string.Equals(packageUrl, sourceUrl, StringComparison.Ordinal));
+        return (version, sha256, zip.BrowserDownloadUrl ?? zip.ApiUrl ?? string.Empty);
     }
 
     private async Task<string> SignDownloadedPackageAsync(string packagePath, CancellationToken cancellationToken)

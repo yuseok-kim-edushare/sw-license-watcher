@@ -7,6 +7,9 @@ internal static class AgentPaths
     internal const string WorkerManifest = "/api/updates/worker/manifest";
     internal const string WorkerPackage = "/api/updates/worker/package";
     internal const string WorkerGitHub = "/api/updates/worker/github";
+    internal const string InstallerManifest = "/api/updates/installer/manifest";
+    internal const string InstallerPackage = "/api/updates/installer/package";
+    internal const string InstallerGitHub = "/api/updates/installer/github";
     internal const string ServerUpdate = "/api/updates/server";
     internal const string ServerUpdateGitHub = "/api/updates/server/github";
     internal const string ServerUpdateApply = "/api/updates/server/apply";
@@ -62,6 +65,21 @@ internal static class EndpointPolicies
             path.StartsWithSegments(AgentPaths.ServerUpdate, StringComparison.OrdinalIgnoreCase))
         {
             return HttpMethods.IsGet(httpMethod) | HttpMethods.IsPost(httpMethod);
+        }
+
+        if (path.Equals(AgentPaths.InstallerManifest, StringComparison.OrdinalIgnoreCase))
+        {
+            return HttpMethods.IsGet(httpMethod) | HttpMethods.IsPut(httpMethod);
+        }
+
+        if (path.StartsWithSegments(AgentPaths.InstallerPackage, StringComparison.OrdinalIgnoreCase))
+        {
+            return HttpMethods.IsGet(httpMethod);
+        }
+
+        if (path.Equals(AgentPaths.InstallerGitHub, StringComparison.OrdinalIgnoreCase))
+        {
+            return HttpMethods.IsPost(httpMethod);
         }
 
         return !IsAgentEndpoint(path, httpMethod);

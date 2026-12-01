@@ -81,6 +81,8 @@ IIS 패키지 ZIP에는 도우미가 없습니다. IIS 사이트는 수동으로
 
 Packager는 회사 서버 주소와 `AgentToken`을 Setup 스텁에 넣어 USB·그룹웨어로 뿌리는 **최초 설치** 도구입니다. Watchdog 패치는 이미 설치된 서비스의 바이너리만 바꿉니다. 패치 ZIP에 회사 토큰을 다시 넣지 않습니다. 설정을 바꾸려면 설치 폴더의 `appsettings.json` 또는 환경 변수입니다. 교체 로직은 그 파일을 유지합니다.
 
+설치 관리자의 현재 배포 기준은 Worker 핀과 다른 행입니다. 관리 화면 **업데이트**가 `GET /api/updates/installer/manifest`로 읽고, `PUT`으로 저장합니다. 대상 이름은 `SwLicenseWatcher.Packager`입니다. `POST /api/updates/installer/github`는 같은 Release의 `SwLicenseWatcher.Packager-{version}.zip`을 `SHA256SUMS.txt`로 확인한 뒤 캐시하고 그 행을 바꿉니다. 캐시된 ZIP은 `GET /api/updates/installer/package/{version}`이며 관리자 토큰이 있어야 합니다. Watchdog는 이 주소를 호출하지 않고, 직원 PC에 자동으로 깔리지도 않습니다. IT가 그 버전으로 회사 Setup.exe를 만듭니다.
+
 인플레이스 업그레이드 인가는 `POST /api/agents/upgrade-authorizations`입니다. 기기 증명이 있어야 합니다. 현장 Setup이 서버에 물어 보고 진행하는 경로이며, Watchdog의 ZIP 교체와는 다른 문입니다.
 
 원격 제거는 패치가 아닙니다. 관리자 `POST /api/uninstall-requests`는 승인된 지시(7일)를 만들고, 다음 heartbeat에서 Worker가 서비스를 지웁니다. 현장 Setup의 제거는 승인 전 코드를 받지 않습니다. 승인 코드의 유효 시간은 15분입니다. 대시보드는 코드를 보여 주지 않습니다.

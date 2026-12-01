@@ -164,6 +164,7 @@ internal static class ApiServiceCollectionExtensions
         });
         services.AddSingleton<DeviceEnrollmentService>();
         services.AddSingleton<WorkerUpdatePinService>();
+        services.AddSingleton<InstallerUpdatePinService>();
         services.AddSingleton<WorkerUpdatePackageStore>();
         services.AddHttpClient<GitHubReleaseClient>((sp, client) =>
         {

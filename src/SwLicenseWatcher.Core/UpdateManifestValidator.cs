@@ -5,11 +5,14 @@ public static class UpdateManifestValidator
     public const int MinRollbackAfterMinutes = 1;
     public const int MaxRollbackAfterMinutes = 60;
 
-    public static bool TryValidate(UpdateManifest? manifest, out string error)
+    public static bool TryValidate(UpdateManifest? manifest, out string error) =>
+        TryValidate(manifest, out error, "Worker update pin");
+
+    public static bool TryValidate(UpdateManifest? manifest, out string error, string label)
     {
         if (manifest is null || string.IsNullOrWhiteSpace(manifest.TargetServiceName))
         {
-            error = "The Worker update pin target service name is required.";
+            error = $"The {label} target service name is required.";
             return false;
         }
 
@@ -19,7 +22,7 @@ public static class UpdateManifestValidator
             string.IsNullOrWhiteSpace(manifest.PackageUrl) ||
             manifest.PackageUrl.Length > 2048)
         {
-            error = "The Worker update pin exceeds persisted field limits.";
+            error = $"The {label} exceeds persisted field limits.";
             return false;
         }
 
@@ -37,13 +40,13 @@ public static class UpdateManifestValidator
         {
             if (sha.Length > 64)
             {
-                error = "The Worker update pin SHA-256 must be at most 64 characters.";
+                error = $"The {label} SHA-256 must be at most 64 characters.";
                 return false;
             }
         }
         else if (sha.Length != 64 || !sha.All(Uri.IsHexDigit))
         {
-            error = "The Worker update pin must contain a 64-character SHA-256 digest.";
+            error = $"The {label} must contain a 64-character SHA-256 digest.";
             return false;
         }
 

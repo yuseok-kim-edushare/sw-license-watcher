@@ -81,6 +81,8 @@ public class BearerTokenAuthenticatorTests
     [InlineData("/api/schema")]
     [InlineData("/api/schema/sql")]
     [InlineData("/api/updates/worker/github")]
+    [InlineData("/api/updates/installer/manifest")]
+    [InlineData("/api/updates/installer/package/1.2.3")]
     public void IsAuthorized_admin_token_is_accepted_on_admin_endpoints(string path)
     {
         var security = RoleSeparated();
@@ -123,6 +125,27 @@ public class BearerTokenAuthenticatorTests
         Assert.True(BearerTokenAuthenticator.IsAuthorized("Bearer " + AdminToken, security, path, HttpMethods.Get));
         Assert.False(BearerTokenAuthenticator.IsAuthorized("Bearer " + AgentToken, security, path, HttpMethods.Post));
         Assert.True(BearerTokenAuthenticator.IsAuthorized("Bearer " + AdminToken, security, path, HttpMethods.Post));
+    }
+
+    [Fact]
+    public void IsAuthorized_only_admin_can_read_the_installer_deployment_pin()
+    {
+        var security = RoleSeparated();
+        const string manifest = "/api/updates/installer/manifest";
+        const string package = "/api/updates/installer/package/1.2.3";
+        const string github = "/api/updates/installer/github";
+
+        Assert.False(BearerTokenAuthenticator.IsAuthorized("Bearer " + AgentToken, security, manifest, HttpMethods.Get));
+        Assert.True(BearerTokenAuthenticator.IsAuthorized("Bearer " + AdminToken, security, manifest, HttpMethods.Get));
+        Assert.False(BearerTokenAuthenticator.IsAuthorized("Bearer " + AgentToken, security, manifest, HttpMethods.Put));
+        Assert.True(BearerTokenAuthenticator.IsAuthorized("Bearer " + AdminToken, security, manifest, HttpMethods.Put));
+        Assert.False(BearerTokenAuthenticator.IsAuthorized("Bearer " + AgentToken, security, package, HttpMethods.Get));
+        Assert.True(BearerTokenAuthenticator.IsAuthorized("Bearer " + AdminToken, security, package, HttpMethods.Get));
+        Assert.False(BearerTokenAuthenticator.IsAuthorized("Bearer " + AdminToken, security, package, HttpMethods.Post));
+        Assert.False(BearerTokenAuthenticator.IsAuthorized("Bearer " + AgentToken, security, github, HttpMethods.Post));
+        Assert.False(BearerTokenAuthenticator.IsAuthorized("Bearer " + AdminToken, security, github, HttpMethods.Get));
+        Assert.True(BearerTokenAuthenticator.IsAuthorized("Bearer " + AdminToken, security, github, HttpMethods.Post));
+        Assert.False(PublicPaths.IsAnonymous(package));
     }
 
     [Fact]

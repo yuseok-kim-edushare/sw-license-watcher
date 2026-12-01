@@ -17,7 +17,29 @@ internal sealed class WorkerUpdatePackageStore
             : Path.Combine(environment.ContentRootPath, _options.PackageDirectory);
     }
 
-    public bool TryGetPackagePath(string version, out string path)
+    public bool TryGetPackagePath(string version, out string path) =>
+        TryGetNamedPackagePath(version, WorkerUpdatePackageNames.WorkerZipFileName, out path);
+
+    public bool TryGetPackagerPackagePath(string version, out string path) =>
+        TryGetNamedPackagePath(version, WorkerUpdatePackageNames.PackagerZipFileName, out path);
+
+    public Task SavePackageAsync(string version, Stream source, CancellationToken cancellationToken) =>
+        SaveNamedPackageAsync(
+            version,
+            WorkerUpdatePackageNames.WorkerZipFileName,
+            "The Worker package version is not safe to store on disk.",
+            source,
+            cancellationToken);
+
+    public Task SavePackagerPackageAsync(string version, Stream source, CancellationToken cancellationToken) =>
+        SaveNamedPackageAsync(
+            version,
+            WorkerUpdatePackageNames.PackagerZipFileName,
+            "The installer package version is not safe to store on disk.",
+            source,
+            cancellationToken);
+
+    private bool TryGetNamedPackagePath(string version, Func<string, string> fileName, out string path)
     {
         path = string.Empty;
         if (!TryNormalizeVersion(version, out var normalized))
@@ -25,7 +47,7 @@ internal sealed class WorkerUpdatePackageStore
             return false;
         }
 
-        var candidate = Path.Combine(_root, WorkerUpdatePackageNames.WorkerZipFileName(normalized));
+        var candidate = Path.Combine(_root, fileName(normalized));
         if (!File.Exists(candidate))
         {
             return false;
@@ -35,20 +57,25 @@ internal sealed class WorkerUpdatePackageStore
         return true;
     }
 
-    public async Task SavePackageAsync(string version, Stream source, CancellationToken cancellationToken)
+    private async Task SaveNamedPackageAsync(
+        string version,
+        Func<string, string> fileName,
+        string unsafeVersionMessage,
+        Stream source,
+        CancellationToken cancellationToken)
     {
         if (!TryNormalizeVersion(version, out var normalized))
         {
             throw new GitHubReleaseImportException(
                 System.Net.HttpStatusCode.BadRequest,
-                "The Worker package version is not safe to store on disk.");
+                unsafeVersionMessage);
         }
 
         await _gate.WaitAsync(cancellationToken);
         try
         {
             Directory.CreateDirectory(_root);
-            var destination = Path.Combine(_root, WorkerUpdatePackageNames.WorkerZipFileName(normalized));
+            var destination = Path.Combine(_root, fileName(normalized));
             var temp = destination + ".tmp";
             try
             {

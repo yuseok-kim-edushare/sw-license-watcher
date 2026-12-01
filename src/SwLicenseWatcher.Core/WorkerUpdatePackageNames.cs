@@ -7,6 +7,9 @@ public static class WorkerUpdatePackageNames
     public static string WorkerZipFileName(string version) =>
         $"SwLicenseWatcher.Agent.Worker-{NormalizeVersion(version)}.zip";
 
+    public static string PackagerZipFileName(string version) =>
+        $"SwLicenseWatcher.Packager-{NormalizeVersion(version)}.zip";
+
     public static string NormalizeVersion(string version)
     {
         var trimmed = version.Trim();

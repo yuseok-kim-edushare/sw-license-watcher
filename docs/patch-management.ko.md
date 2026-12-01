@@ -23,6 +23,17 @@ Watchdog는 매니페스트의 SHA-256을 확인한 뒤, `RequireAuthenticode`�
 
 직접 GitHub 자산 URL을 핀에 넣을 수도 있습니다. PC가 GitHub에 닿을 때만 그렇게 하세요. 그 경로는 서버 서명을 거치지 않습니다.
 
+## 설치 관리자 배포 기준
+
+새 PC에 나눠 줄 Packager ZIP의 기준입니다. Worker 핀과 다른 행이고, 직원 PC에 자동으로 적용되지 않습니다.
+
+1. `/admin` **업데이트**의 **설치 관리자 배포 기준**에서 릴리스를 고르고 **패키지 가져오고 기준 저장**을 누릅니다. 최신 릴리스를 고르면 서버가 그 Release의 `SwLicenseWatcher.Packager-{version}.zip`과 `SHA256SUMS.txt`를 받습니다.
+2. 해시가 맞으면 `Updates:GitHub:PackageDirectory`에 캐시하고 핀의 `PackageUrl`을 `https://<API>/api/updates/installer/package/{version}`으로 둡니다. 이 GET은 관리자 토큰이 있어야 합니다.
+3. 화면의 **캐시된 ZIP 받기**로 그 파일을 받은 뒤, [packager-setup.ko.md](packager-setup.ko.md)대로 회사 Setup.exe를 만듭니다.
+4. 클라이언트 서명을 켠 경우 Worker 패키지와 같이 EXE/DLL을 서명한 뒤 해시를 다시 계산합니다. 서명에 실패하면 이 행은 바꾸지 않습니다.
+
+버전, 패키지 URL, SHA-256을 직접 저장할 수도 있습니다. 그 주소가 회사 HTTPS이면 IT가 그 ZIP을 받아 포장합니다.
+
 ## API 패치
 
 Windows 서비스와 IIS는 업데이트 도우미가 설치되어 있어야 합니다. 도우미 설치는 [company-deployment.md](company-deployment.md)의 API 설치 절차를 따릅니다.

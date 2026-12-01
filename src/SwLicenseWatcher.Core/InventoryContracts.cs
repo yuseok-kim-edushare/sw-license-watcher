@@ -159,7 +159,8 @@ public sealed record GitHubWorkerReleaseSummary(
     DateTimeOffset? PublishedAtUtc,
     bool HasWorkerPackage,
     bool HasChecksums,
-    bool Cached);
+    bool Cached,
+    bool HasPackagerPackage);
 
 public sealed record ServerUpdateReleaseSummary(
     string Version,

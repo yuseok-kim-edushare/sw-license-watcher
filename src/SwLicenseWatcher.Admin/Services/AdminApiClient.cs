@@ -162,6 +162,40 @@ public sealed class AdminApiClient(HttpClient http, IJSRuntime js)
     public Task<UpdateManifest> PutWorkerUpdatePinAsync(UpdateManifest request, CancellationToken cancellationToken = default) =>
         SendJsonAsync<UpdateManifest>(HttpMethod.Put, "/api/updates/worker/manifest", request, cancellationToken);
 
+    public async Task<UpdateManifest?> GetInstallerDeploymentPinAsync(CancellationToken cancellationToken = default)
+    {
+        using var response = await GetResponseAsync("/api/updates/installer/manifest", cancellationToken);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        return await ReadJsonAsync<UpdateManifest>(response, cancellationToken);
+    }
+
+    public Task<UpdateManifest> PutInstallerDeploymentPinAsync(
+        UpdateManifest request,
+        CancellationToken cancellationToken = default) =>
+        SendJsonAsync<UpdateManifest>(HttpMethod.Put, "/api/updates/installer/manifest", request, cancellationToken);
+
+    public Task<GitHubWorkerUpdateImportResponse> ImportGitHubInstallerUpdateAsync(
+        GitHubWorkerUpdateImportRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendJsonAsync<GitHubWorkerUpdateImportResponse>(
+            HttpMethod.Post,
+            "/api/updates/installer/github",
+            request,
+            cancellationToken);
+
+    public Task DownloadInstallerPackageAsync(string version, CancellationToken cancellationToken = default)
+    {
+        var normalized = WorkerUpdatePackageNames.NormalizeVersion(version);
+        return DownloadFileAsync(
+            "/api/updates/installer/package/" + Uri.EscapeDataString(normalized),
+            WorkerUpdatePackageNames.PackagerZipFileName(normalized),
+            cancellationToken);
+    }
+
     public Task<GitHubUpdateSourceResponse> GetGitHubUpdateSourceAsync(CancellationToken cancellationToken = default) =>
         GetAsync<GitHubUpdateSourceResponse>("/api/updates/worker/github", cancellationToken);
 
@@ -183,12 +217,15 @@ public sealed class AdminApiClient(HttpClient http, IJSRuntime js)
         CancellationToken cancellationToken = default) =>
         SendJsonAsync<GitHubWorkerUpdateImportResponse>(HttpMethod.Post, "/api/updates/worker/github", request, cancellationToken);
 
-    public async Task DownloadCsvAsync(string path, string fileName, CancellationToken cancellationToken = default)
+    public Task DownloadCsvAsync(string path, string fileName, CancellationToken cancellationToken = default) =>
+        DownloadFileAsync(path, fileName, cancellationToken);
+
+    public async Task DownloadFileAsync(string path, string fileName, CancellationToken cancellationToken = default)
     {
         using var response = await SendCoreAsync(HttpMethod.Get, path, body: null, cancellationToken);
         await EnsureSuccessAsync(response);
         var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken);
-        var contentType = response.Content.Headers.ContentType?.ToString() ?? "text/csv";
+        var contentType = response.Content.Headers.ContentType?.ToString() ?? "application/octet-stream";
         await js.InvokeVoidAsync("swlwDownload", cancellationToken, fileName, contentType, bytes);
     }
 

@@ -39,6 +39,8 @@
 | `WorkerUpdatePinTable` | `worker_update_pin` | `company_worker_update_pin` |
 | `UserMessageTable` | `pc_user_message` | 예시 JSON은 이 섹션을 덮지 않음. 기본 이름 유지 |
 
+`worker_update_pin`은 대상 이름마다 한 행입니다. Worker 핀의 대상은 `SwLicenseWatcher.Agent.Worker`이고, 설치 관리자 배포 기준의 대상은 `SwLicenseWatcher.Packager`입니다. 열은 같습니다.
+
 식별자는 영문, 숫자, 밑줄, 길이 128입니다. 그 다음 엔진별 인용 부호로 감쌉니다. 값은 파라미터입니다. 이름을 운영 중에 바꾸면 API는 새 이름만 보고, 옛 테이블을 자동으로 옮기지 않습니다. 바꾸기 전에 데이터를 옮기거나 DDL을 새 이름 기준으로 다시 적용할 계획을 세웁니다.
 
 컬럼도 같은 옵션 객체입니다. 루트 README의 커스터마이징 목록이 자주 바꾸는 키입니다.

@@ -132,6 +132,18 @@ public class AdminMappingTests
     }
 
     [Fact]
+    public void Installer_import_stays_available_for_the_latest_release_and_blocks_a_release_without_the_packager_zip()
+    {
+        var ready = new GitHubWorkerReleaseSummary("1.2.3", null, true, true, false, true);
+        var missing = new GitHubWorkerReleaseSummary("1.2.4", null, true, true, false, false);
+
+        Assert.True(SwLicenseWatcher.Admin.Components.UpdatesTab.CanImportInstallerRelease(false, "", [ready]));
+        Assert.True(SwLicenseWatcher.Admin.Components.UpdatesTab.CanImportInstallerRelease(false, "1.2.3", [ready, missing]));
+        Assert.False(SwLicenseWatcher.Admin.Components.UpdatesTab.CanImportInstallerRelease(false, "1.2.4", [ready, missing]));
+        Assert.False(SwLicenseWatcher.Admin.Components.UpdatesTab.CanImportInstallerRelease(true, "", [ready]));
+    }
+
+    [Fact]
     public void Device_drawer_dirty_detection_preserves_unsaved_profile_edits()
     {
         var loaded = new DeviceDetail(
