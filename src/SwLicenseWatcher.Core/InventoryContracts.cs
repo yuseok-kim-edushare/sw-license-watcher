@@ -77,6 +77,34 @@ public sealed record SoftwarePolicyWriteRequest(
     bool Enabled = true,
     string? DefaultLicenseSource = null);
 
+public sealed record SoftwarePolicyPreviewRequest(
+    string ProductName,
+    string? Publisher,
+    string? VersionPattern,
+    SoftwarePolicyClassification? Classification,
+    string? Notes,
+    bool Enabled = true,
+    string? DefaultLicenseSource = null,
+    long? ReplacingPolicyId = null);
+
+public sealed record SoftwarePolicyPreviewSample(
+    string Name,
+    string? Version,
+    string? Publisher,
+    int DeviceCount,
+    string ResultingClassification,
+    bool ChosenByThisPolicy,
+    string? WinningProductName);
+
+public sealed record SoftwarePolicyPreviewResponse(
+    int MatchingInstallCount,
+    int MatchingDeviceCount,
+    int MatchingProductCount,
+    int ChosenInstallCount,
+    IReadOnlyList<SoftwarePolicyPreviewSample> Samples);
+
+public readonly record struct PolicyPreviewInstall(long PcId, InstalledSoftwareEntry Software);
+
 public sealed record SoftwareClassificationWriteRequest(
     SoftwarePolicyClassification? Classification,
     string? Publisher = null,

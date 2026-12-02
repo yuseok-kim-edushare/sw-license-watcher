@@ -148,6 +148,10 @@ public interface IPolicyStore
 
     Task<bool> DeletePolicyAsync(long id, CancellationToken cancellationToken);
 
+    Task<SoftwarePolicyPreviewResponse> PreviewPolicyAsync(
+        SoftwarePolicyPreviewRequest request,
+        CancellationToken cancellationToken);
+
     Task<SoftwarePolicyEntry> UpsertSoftwareClassificationAsync(
         string productName,
         SoftwareClassificationWriteRequest request,

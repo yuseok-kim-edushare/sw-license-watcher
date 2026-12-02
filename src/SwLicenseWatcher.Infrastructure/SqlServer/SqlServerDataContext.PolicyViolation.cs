@@ -59,7 +59,7 @@ public sealed partial class RelationalDataContext
         await connection.OpenAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         var created = await InsertPolicyAsync(connection, transaction, request, cancellationToken);
-        await RecolorPatternMatchesAsync(connection, transaction, previous: null, created, cancellationToken);
+        await SyncPolicyChangeAsync(connection, transaction, previous: null, created, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return created;
     }
@@ -84,7 +84,7 @@ public sealed partial class RelationalDataContext
             return null;
         }
 
-        await RecolorPatternMatchesAsync(connection, transaction, existing, updated, cancellationToken);
+        await SyncPolicyChangeAsync(connection, transaction, existing, updated, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return updated;
     }
@@ -93,11 +93,57 @@ public sealed partial class RelationalDataContext
     {
         await using var connection = CreateConnection();
         await connection.OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        var existing = await GetPolicyAsync(connection, transaction, id, cancellationToken);
+        if (existing is null)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return false;
+        }
+
         var table = options.SoftwarePolicyTable;
         var sql = $"DELETE FROM {Name(options.SchemaName, table.TableName)} WHERE {Name(table.PrimaryKeyColumn)} = @id;";
-        await using var command = CreateCommand(connection, null, sql);
-        Bind(command, ("@id", id));
-        return await command.ExecuteNonQueryAsync(cancellationToken) > 0;
+        var deleted = await ExecuteAsync(connection, transaction, sql, [("@id", id)], cancellationToken);
+        if (deleted == 0)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return false;
+        }
+
+        await SyncPolicyChangeAsync(connection, transaction, existing, current: null, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
+    }
+
+    public async Task<SoftwarePolicyPreviewResponse> PreviewPolicyAsync(
+        SoftwarePolicyPreviewRequest request,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var draft = ToDraftPolicy(request);
+        await using var connection = CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        var policies = await ListEnabledPoliciesAsync(connection, transaction, cancellationToken);
+        if (request.ReplacingPolicyId is long replacingId)
+        {
+            policies.RemoveAll(policy => policy.Id == replacingId);
+        }
+
+        if (draft.Enabled)
+        {
+            policies.Add(draft);
+        }
+
+        var rows = await LoadInstalledPolicyRowsAsync(connection, transaction, previous: null, draft, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        var installs = new List<PolicyPreviewInstall>(rows.Count);
+        foreach (var row in rows)
+        {
+            installs.Add(new PolicyPreviewInstall(row.PcId, row.Entry));
+        }
+
+        return SoftwarePolicyPreview.Evaluate(draft, policies, installs);
     }
 
     public async Task<SoftwarePolicyEntry> UpsertSoftwareClassificationAsync(
@@ -173,7 +219,7 @@ public sealed partial class RelationalDataContext
                 ?? throw new InvalidOperationException("The software classification update did not return a row.");
         }
 
-        await RecolorInstalledSoftwareAsync(connection, transaction, write.ProductName, cancellationToken);
+        await SyncProductNameAsync(connection, transaction, saved.ProductName, saved.Id, cancellationToken);
         return saved;
     }
 
@@ -283,18 +329,6 @@ public sealed partial class RelationalDataContext
             $"DELETE FROM {Name(options.SchemaName, violation.TableName)} WHERE {Name(violation.PolicyForeignKeyColumn)} = @policyId;",
             [("@policyId", policyId)],
             cancellationToken);
-    }
-
-    private static bool ShouldClearViolations(SoftwarePolicyEntry existing, SoftwarePolicyEntry updated)
-    {
-        if (updated.Classification != SoftwarePolicyClassification.Blacklist || !updated.Enabled)
-        {
-            return existing.Classification == SoftwarePolicyClassification.Blacklist && existing.Enabled;
-        }
-
-        return !string.Equals(existing.ProductName, updated.ProductName, StringComparison.Ordinal) ||
-               !string.Equals(existing.Publisher, updated.Publisher, StringComparison.Ordinal) ||
-               !string.Equals(existing.VersionPattern, updated.VersionPattern, StringComparison.Ordinal);
     }
 
     private async Task<List<SoftwarePolicyEntry>> ListEnabledPoliciesAsync(
@@ -431,11 +465,6 @@ public sealed partial class RelationalDataContext
             throw new InvalidOperationException("The software policy update returned an invalid classification.");
         }
 
-        if (ShouldClearViolations(existing, updated))
-        {
-            await DeleteViolationsForPolicyAsync(connection, transaction, id, cancellationToken);
-        }
-
         return updated;
     }
 
@@ -451,112 +480,377 @@ public sealed partial class RelationalDataContext
         return await reader.ReadAsync(cancellationToken) ? ReadPolicy(reader) : null;
     }
 
-    private async Task RecolorInstalledSoftwareAsync(
+    private async Task SyncProductNameAsync(
         DbConnection connection,
         DbTransaction transaction,
         string productName,
+        long policyId,
         CancellationToken cancellationToken)
     {
         var policies = await ListEnabledPoliciesAsync(connection, transaction, cancellationToken);
-        var software = options.InstalledSoftwareTable;
-        var sql = $"""
-            SELECT {Name(software.PrimaryKeyColumn)}, {Name(software.DisplayNameColumn)}, {Name(software.DisplayVersionColumn)},
-                   {Name(software.PublisherColumn)}, {Name(software.InstallLocationColumn)},
-                   {Name(software.DiscoveryScopeColumn)}, {Name(software.DiscoverySourceColumn)}
-            FROM {Name(options.SchemaName, software.TableName)}
-            WHERE {Name(software.DisplayNameColumn)} = @name;
-            """;
-        var rows = new List<(long Id, InstalledSoftwareEntry Entry)>();
-        await using (var command = CreateCommand(connection, transaction, sql))
+        var rows = await ReadInstalledPolicyRowsAsync(connection, transaction, [productName], cancellationToken);
+        if (rows.Count == 0)
         {
-            Bind(command, ("@name", productName));
-            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-            while (await reader.ReadAsync(cancellationToken))
-            {
-                rows.Add((
-                    reader.GetInt64(reader.GetOrdinal(software.PrimaryKeyColumn)),
-                    new InstalledSoftwareEntry(
-                        reader.GetString(reader.GetOrdinal(software.DisplayNameColumn)),
-                        ReadNullableString(reader, software.DisplayVersionColumn),
-                        ReadNullableString(reader, software.PublisherColumn),
-                        ReadNullableString(reader, software.InstallLocationColumn),
-                        reader.GetString(reader.GetOrdinal(software.DiscoveryScopeColumn)),
-                        reader.GetString(reader.GetOrdinal(software.DiscoverySourceColumn)))));
-            }
-        }
-
-        foreach (var (id, entry) in rows)
-        {
-            var match = SoftwarePolicyMatcher.Match(entry, policies);
-            await ExecuteAsync(
-                connection,
-                transaction,
-                BuildUpdateInstalledClassificationSql(),
-                [("@id", id), ("@classification", Truncate(match.StoredClassification, 32)!)],
-                cancellationToken);
-        }
-    }
-
-    private async Task RecolorPatternMatchesAsync(
-        DbConnection connection,
-        DbTransaction transaction,
-        SoftwarePolicyEntry? previous,
-        SoftwarePolicyEntry current,
-        CancellationToken cancellationToken)
-    {
-        if (!AffectsPattern(previous) && !AffectsPattern(current))
-        {
+            await DeleteViolationsForPolicyAsync(connection, transaction, policyId, cancellationToken);
             return;
         }
 
+        await ApplyPolicyMatchesAsync(connection, transaction, rows, affectedIds: null, policies, policyId, cancellationToken);
+    }
+
+    private async Task SyncPolicyChangeAsync(
+        DbConnection connection,
+        DbTransaction transaction,
+        SoftwarePolicyEntry? previous,
+        SoftwarePolicyEntry? current,
+        CancellationToken cancellationToken)
+    {
         var policies = await ListEnabledPoliciesAsync(connection, transaction, cancellationToken);
-        var software = options.InstalledSoftwareTable;
-        var sql = $"""
-            SELECT {Name(software.PrimaryKeyColumn)}, {Name(software.DisplayNameColumn)}, {Name(software.DisplayVersionColumn)},
-                   {Name(software.PublisherColumn)}, {Name(software.InstallLocationColumn)},
-                   {Name(software.DiscoveryScopeColumn)}, {Name(software.DiscoverySourceColumn)}
-            FROM {Name(options.SchemaName, software.TableName)};
-            """;
-        var rows = new List<(long Id, InstalledSoftwareEntry Entry)>();
-        await using (var command = CreateCommand(connection, transaction, sql))
-        await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
+        var rows = await LoadInstalledPolicyRowsAsync(connection, transaction, previous, current, cancellationToken);
+        var relevant = SelectRelevantInstalls(rows, previous, current, out var affectedIds);
+        if (affectedIds.Count == 0)
         {
-            while (await reader.ReadAsync(cancellationToken))
+            if (current is not null)
             {
-                rows.Add((
-                    reader.GetInt64(reader.GetOrdinal(software.PrimaryKeyColumn)),
-                    new InstalledSoftwareEntry(
-                        reader.GetString(reader.GetOrdinal(software.DisplayNameColumn)),
-                        ReadNullableString(reader, software.DisplayVersionColumn),
-                        ReadNullableString(reader, software.PublisherColumn),
-                        ReadNullableString(reader, software.InstallLocationColumn),
-                        reader.GetString(reader.GetOrdinal(software.DiscoveryScopeColumn)),
-                        reader.GetString(reader.GetOrdinal(software.DiscoverySourceColumn)))));
+                await DeleteViolationsForPolicyAsync(connection, transaction, current.Id, cancellationToken);
             }
+
+            return;
         }
 
-        foreach (var (id, entry) in rows)
+        await ApplyPolicyMatchesAsync(
+            connection, transaction, relevant, affectedIds, policies, current?.Id, cancellationToken);
+    }
+
+    private async Task ApplyPolicyMatchesAsync(
+        DbConnection connection,
+        DbTransaction transaction,
+        IReadOnlyList<InstalledPolicyRow> rows,
+        HashSet<long>? affectedIds,
+        IReadOnlyList<SoftwarePolicyEntry> policies,
+        long? prunePolicyId,
+        CancellationToken cancellationToken)
+    {
+        var evaluated = new List<(InstalledPolicyRow Row, SoftwarePolicyMatch? Match)>(rows.Count);
+        foreach (var row in rows)
         {
-            var affected = SoftwarePolicyMatcher.Applies(entry, current) ||
-                (previous is not null && SoftwarePolicyMatcher.Applies(entry, previous));
+            var affected = affectedIds is null || affectedIds.Contains(row.Id);
             if (!affected)
+            {
+                evaluated.Add((row, null));
+                continue;
+            }
+
+            var match = SoftwarePolicyMatcher.Match(row.Entry, policies);
+            if (!string.Equals(row.Classification, match.StoredClassification, StringComparison.Ordinal))
+            {
+                await ExecuteAsync(
+                    connection,
+                    transaction,
+                    BuildUpdateInstalledClassificationSql(),
+                    [("@id", row.Id), ("@classification", Truncate(match.StoredClassification, 32)!)],
+                    cancellationToken);
+            }
+
+            evaluated.Add((row, match));
+        }
+
+        var keep = new HashSet<(long PcId, string Name)>(PcSoftwareNameComparer.Instance);
+        foreach (var group in evaluated.GroupBy(
+            item => (item.Row.PcId, Name: item.Row.Entry.Name.Trim()),
+            PcSoftwareNameComparer.Instance))
+        {
+            if (affectedIds is not null && group.All(item => !affectedIds.Contains(item.Row.Id)))
             {
                 continue;
             }
 
-            var match = SoftwarePolicyMatcher.Match(entry, policies);
-            await ExecuteAsync(
-                connection,
-                transaction,
-                BuildUpdateInstalledClassificationSql(),
-                [("@id", id), ("@classification", Truncate(match.StoredClassification, 32)!)],
-                cancellationToken);
+            SoftwarePolicyMatch? black = null;
+            var unaffectedBlack = false;
+            foreach (var item in group)
+            {
+                if (item.Match is { IsBlacklisted: true })
+                {
+                    black ??= item.Match;
+                }
+                else if (item.Match is null &&
+                    string.Equals(item.Row.Classification, SoftwarePolicyClassificationNames.Black, StringComparison.Ordinal))
+                {
+                    unaffectedBlack = true;
+                }
+            }
+
+            if (black is not null)
+            {
+                await UpsertViolationAsync(
+                    connection,
+                    transaction,
+                    group.Key.PcId,
+                    black.Software,
+                    black.Policy!,
+                    DateTimeOffset.UtcNow,
+                    cancellationToken);
+                if (prunePolicyId is long policyId && black.Policy!.Id == policyId)
+                {
+                    keep.Add(group.Key);
+                }
+            }
+            else if (!unaffectedBlack)
+            {
+                await DeleteViolationByInstallAsync(connection, transaction, group.Key.PcId, group.Key.Name, cancellationToken);
+            }
+        }
+
+        if (prunePolicyId is long pruneId)
+        {
+            await DeletePolicyViolationsExceptAsync(connection, transaction, pruneId, keep, cancellationToken);
         }
     }
 
-    private static bool AffectsPattern(SoftwarePolicyEntry? policy) =>
-        policy is not null &&
-        (SoftwarePolicyMatcher.IsPattern(policy.ProductName) || SoftwarePolicyMatcher.IsPattern(policy.Publisher));
+    private async Task DeleteViolationByInstallAsync(
+        DbConnection connection,
+        DbTransaction transaction,
+        long pcId,
+        string softwareName,
+        CancellationToken cancellationToken)
+    {
+        var violation = options.SoftwareViolationTable;
+        await ExecuteAsync(
+            connection,
+            transaction,
+            $"""
+            DELETE FROM {Name(options.SchemaName, violation.TableName)}
+            WHERE {Name(violation.PcForeignKeyColumn)} = @pcId
+              AND {Name(violation.DisplayNameColumn)} = @name;
+            """,
+            [("@pcId", pcId), ("@name", Truncate(softwareName.Trim(), 256))],
+            cancellationToken);
+    }
+
+    private async Task DeletePolicyViolationsExceptAsync(
+        DbConnection connection,
+        DbTransaction transaction,
+        long policyId,
+        HashSet<(long PcId, string Name)> keep,
+        CancellationToken cancellationToken)
+    {
+        if (keep.Count == 0)
+        {
+            await DeleteViolationsForPolicyAsync(connection, transaction, policyId, cancellationToken);
+            return;
+        }
+
+        var violation = options.SoftwareViolationTable;
+        var sql = $"""
+            SELECT {Name(violation.PrimaryKeyColumn)}, {Name(violation.PcForeignKeyColumn)}, {Name(violation.DisplayNameColumn)}
+            FROM {Name(options.SchemaName, violation.TableName)}
+            WHERE {Name(violation.PolicyForeignKeyColumn)} = @policyId;
+            """;
+        var staleIds = new List<long>();
+        await using (var command = CreateCommand(connection, transaction, sql))
+        {
+            Bind(command, ("@policyId", policyId));
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                var pcId = reader.GetInt64(1);
+                var name = reader.GetString(2);
+                if (!keep.Contains((pcId, name)))
+                {
+                    staleIds.Add(reader.GetInt64(0));
+                }
+            }
+        }
+
+        var deleteSql = $"""
+            DELETE FROM {Name(options.SchemaName, violation.TableName)}
+            WHERE {Name(violation.PrimaryKeyColumn)} = @id;
+            """;
+        foreach (var id in staleIds)
+        {
+            await ExecuteAsync(connection, transaction, deleteSql, [("@id", id)], cancellationToken);
+        }
+    }
+
+    private async Task<List<InstalledPolicyRow>> LoadInstalledPolicyRowsAsync(
+        DbConnection connection,
+        DbTransaction? transaction,
+        SoftwarePolicyEntry? previous,
+        SoftwarePolicyEntry? current,
+        CancellationToken cancellationToken)
+    {
+        if (RequiresInstalledScan(previous) || RequiresInstalledScan(current))
+        {
+            return await ReadInstalledPolicyRowsAsync(connection, transaction, names: null, cancellationToken);
+        }
+
+        return await ReadInstalledPolicyRowsAsync(connection, transaction, ExactProductNames(previous, current), cancellationToken);
+    }
+
+    private static bool RequiresInstalledScan(SoftwarePolicyEntry? policy) =>
+        policy is not null && SoftwarePolicyMatcher.IsPattern(policy.ProductName);
+
+    private static List<string> ExactProductNames(SoftwarePolicyEntry? previous, SoftwarePolicyEntry? current)
+    {
+        var names = new List<string>(2);
+        Add(previous);
+        Add(current);
+        return names;
+
+        void Add(SoftwarePolicyEntry? policy)
+        {
+            if (policy is null || SoftwarePolicyMatcher.IsPattern(policy.ProductName))
+            {
+                return;
+            }
+
+            var name = policy.ProductName.Trim();
+            if (names.Exists(existing => existing.Equals(name, StringComparison.OrdinalIgnoreCase)))
+            {
+                return;
+            }
+
+            names.Add(name);
+        }
+    }
+
+    private static List<InstalledPolicyRow> SelectRelevantInstalls(
+        List<InstalledPolicyRow> rows,
+        SoftwarePolicyEntry? previous,
+        SoftwarePolicyEntry? current,
+        out HashSet<long> affectedIds)
+    {
+        affectedIds = [];
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in rows)
+        {
+            if (!PolicyAffectsInstall(row, previous, current))
+            {
+                continue;
+            }
+
+            affectedIds.Add(row.Id);
+            names.Add(row.Entry.Name.Trim());
+        }
+
+        if (affectedIds.Count == 0 || affectedIds.Count == rows.Count)
+        {
+            return rows;
+        }
+
+        var relevant = new List<InstalledPolicyRow>();
+        foreach (var row in rows)
+        {
+            if (names.Contains(row.Entry.Name.Trim()))
+            {
+                relevant.Add(row);
+            }
+        }
+
+        return relevant;
+    }
+
+    private static bool PolicyAffectsInstall(
+        InstalledPolicyRow row,
+        SoftwarePolicyEntry? previous,
+        SoftwarePolicyEntry? current) =>
+        (previous is not null && SoftwarePolicyMatcher.Applies(row.Entry, previous)) ||
+        (current is not null && SoftwarePolicyMatcher.Applies(row.Entry, current));
+
+    private async Task<List<InstalledPolicyRow>> ReadInstalledPolicyRowsAsync(
+        DbConnection connection,
+        DbTransaction? transaction,
+        IReadOnlyList<string>? names,
+        CancellationToken cancellationToken)
+    {
+        if (names is { Count: 0 })
+        {
+            return [];
+        }
+
+        var software = options.InstalledSoftwareTable;
+        var sql = $"""
+            SELECT {Name(software.PrimaryKeyColumn)}, {Name(software.PcForeignKeyColumn)},
+                   {Name(software.DisplayNameColumn)}, {Name(software.DisplayVersionColumn)},
+                   {Name(software.PublisherColumn)}, {Name(software.InstallLocationColumn)},
+                   {Name(software.DiscoveryScopeColumn)}, {Name(software.DiscoverySourceColumn)},
+                   {Name(software.ClassificationColumn)}
+            FROM {Name(options.SchemaName, software.TableName)}
+            """;
+        (string Name, object? Value)[] parameters = [];
+        if (names is not null)
+        {
+            var filters = new string[names.Count];
+            parameters = new (string Name, object? Value)[names.Count];
+            var column = Name(software.DisplayNameColumn);
+            for (var index = 0; index < names.Count; index++)
+            {
+                var parameter = "@name" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                filters[index] = $"LOWER({column}) = LOWER({parameter})";
+                parameters[index] = (parameter, names[index]);
+            }
+
+            sql += " WHERE " + string.Join(" OR ", filters);
+        }
+
+        var rows = new List<InstalledPolicyRow>();
+        await using var command = CreateCommand(connection, transaction, sql);
+        if (parameters.Length > 0)
+        {
+            Bind(command, parameters);
+        }
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            rows.Add(new InstalledPolicyRow(
+                reader.GetInt64(reader.GetOrdinal(software.PrimaryKeyColumn)),
+                reader.GetInt64(reader.GetOrdinal(software.PcForeignKeyColumn)),
+                reader.GetString(reader.GetOrdinal(software.ClassificationColumn)),
+                new InstalledSoftwareEntry(
+                    reader.GetString(reader.GetOrdinal(software.DisplayNameColumn)),
+                    ReadNullableString(reader, software.DisplayVersionColumn),
+                    ReadNullableString(reader, software.PublisherColumn),
+                    ReadNullableString(reader, software.InstallLocationColumn),
+                    reader.GetString(reader.GetOrdinal(software.DiscoveryScopeColumn)),
+                    reader.GetString(reader.GetOrdinal(software.DiscoverySourceColumn)))));
+        }
+
+        return rows;
+    }
+
+    private static SoftwarePolicyEntry ToDraftPolicy(SoftwarePolicyPreviewRequest request)
+    {
+        LicenseSourceNames.TryParse(request.DefaultLicenseSource, out var licenseSource);
+        var classification = request.Classification!.Value;
+        return new SoftwarePolicyEntry(
+            request.ReplacingPolicyId ?? -1,
+            request.ProductName.Trim(),
+            NullIfWhiteSpace(request.Publisher),
+            NullIfWhiteSpace(request.VersionPattern),
+            classification,
+            NullIfWhiteSpace(request.Notes),
+            request.Enabled,
+            DateTimeOffset.UtcNow,
+            LicenseSourceNames.ForManagedPolicy(classification, licenseSource));
+    }
+
+    private readonly record struct InstalledPolicyRow(
+        long Id,
+        long PcId,
+        string Classification,
+        InstalledSoftwareEntry Entry);
+
+    private sealed class PcSoftwareNameComparer : IEqualityComparer<(long PcId, string Name)>
+    {
+        public static readonly PcSoftwareNameComparer Instance = new();
+
+        public bool Equals((long PcId, string Name) x, (long PcId, string Name) y) =>
+            x.PcId == y.PcId && string.Equals(x.Name, y.Name, StringComparison.OrdinalIgnoreCase);
+
+        public int GetHashCode((long PcId, string Name) obj) =>
+            HashCode.Combine(obj.PcId, StringComparer.OrdinalIgnoreCase.GetHashCode(obj.Name));
+    }
 
     internal string BuildInsertPolicySql()
     {

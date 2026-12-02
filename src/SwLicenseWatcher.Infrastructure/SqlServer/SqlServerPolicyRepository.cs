@@ -30,6 +30,10 @@ internal sealed class SqlServerPolicyRepository(RelationalDataContext context) :
     public Task<bool> DeletePolicyAsync(long id, CancellationToken cancellationToken) =>
         context.DeletePolicyAsync(id, cancellationToken);
 
+    public Task<SoftwarePolicyPreviewResponse> PreviewPolicyAsync(
+        SoftwarePolicyPreviewRequest request, CancellationToken cancellationToken) =>
+        context.PreviewPolicyAsync(request, cancellationToken);
+
     public Task<SoftwarePolicyEntry> UpsertSoftwareClassificationAsync(
         string productName, SoftwareClassificationWriteRequest request, CancellationToken cancellationToken) =>
         context.UpsertSoftwareClassificationAsync(productName, request, cancellationToken);

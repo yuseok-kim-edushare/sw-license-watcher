@@ -64,11 +64,11 @@
   - 설계/스키마 API: `/api/design`, `/api/schema`, `GET`/`POST` `/api/schema/sql`. 기동 후 백그라운드에서 없는 테이블/컬럼을 맞춤
   - 업데이트: `/api/updates/worker/manifest`, GitHub Release 가져오기 `/api/updates/worker/github`, 캐시된 Worker ZIP `GET /api/updates/worker/package/{version}` (토큰 없음. 0.1.x 클라이언트가 이 주소로 파일을 받음). 설치 관리자 배포 기준은 관리자 전용 `GET`/`PUT /api/updates/installer/manifest`, `POST /api/updates/installer/github`, 캐시된 Packager ZIP `GET /api/updates/installer/package/{version}`
   - 서버 패치: `GET /api/updates/server`, `POST /api/updates/server/github`, `POST /api/updates/server/apply` (관리자만). 패키지는 실행 중인 호스트용 ZIP만 가져오고, 교체와 재시작은 수동으로 설치한 Windows 또는 Linux 도우미가 합니다
-  - 소프트웨어 정책 CRUD: `/api/policies` (목록은 페이징·검색·분류 필터·CSV)
+  - 소프트웨어 정책 CRUD: `/api/policies` (목록은 페이징·검색·분류 필터·CSV). `POST /api/policies/preview`는 저장하지 않고 현재 설치에 걸리는 수를 돌려줌
   - 블랙리스트 위반 목록: `/api/violations` (페이징·검색·기간 필터·CSV)
   - 관리자 대시보드: `/admin` (Blazor WebAssembly, 외부 CDN/npm 없음). 페이지는 인증 없이 열리고, 데이터 API는 `AdminToken` 또는 설정된 JWT access token이 필요. API가 `_framework`를 같이 제공합니다. PC 상세에서 원격 제거를 지시하면 다음 heartbeat/스냅샷 응답으로 Worker가 일회용 그랜트를 소비하고 서비스를 지웁니다.
   - 제거 그랜트: 현장 Setup/`Uninstall-Agent.ps1` 요청은 `/admin` 승인 후에만 해제되고, 관리자 `POST /api/uninstall-requests`는 이미 승인된 원격 지시(7일)로 기록됩니다. 대시보드에는 해제 코드를 보여 주지 않습니다.
-  - 스냅샷 수신 시 설치 SW를 정책과 매칭해 white/managed/black/unclassified로 분류하고, 분류 결과를 설치 SW 테이블에 저장하며, 블랙리스트 적발을 `company_sw_violation`에 기록
+  - 스냅샷 수신과 정책 생성·수정·삭제 시 설치 SW를 정책과 매칭해 white/managed/black/unclassified로 분류하고, 분류 결과를 설치 SW 테이블에 저장하며, 블랙리스트 적발을 `company_sw_violation`에 기록. 정책 저장 자체의 위반은 알림을 보내지 않음
 - **서버 알림 (웹훅 + SMTP)**
   - Teams/Slack incoming webhook(`{ "text": "..." }`)과 SMTP로 운영 알림 전송
   - 신규 스냅샷에서 이전에 없던 소프트웨어가 보이면 PC·이름·버전 요약 알림
@@ -416,7 +416,9 @@ API 실행 후:
 
 정책은 `company_sw_policy`(이름은 설정으로 변경 가능)에 저장합니다. 스냅샷 `POST /api/inventory/snapshots`를 받을 때 설치 SW 이름·버전을 정책과 매칭해 `white` / `managed` / `black` / `unclassified`로 분류하고, 그 결과를 설치 SW 테이블 `classification` 컬럼에 저장합니다. 블랙리스트에 걸린 항목은 `company_sw_violation`에 기록하며, 같은 PC+소프트웨어 이름은 한 행만 유지합니다(최초 적발 시각은 유지하고 마지막 발견 시각만 갱신). 더 이상 설치되어 있지 않거나 블랙이 아니면 해당 PC의 위반 행을 삭제합니다. 스냅샷 저장 후 해당 PC에 없던 위반이 새로 생기면 `Notifications:Events:BlacklistViolation`이 켜져 있을 때 webhook/SMTP 알림을 보내며, 이미 적발된 위반은 다시 알리지 않습니다.
 
-이름 패턴은 정확 일치이며, `*` / `?` 와일드카드로 prefix·부분 일치도 됩니다(`Google Chrome*`, `*Torrent*`). 선택적 `versionPattern`은 정확/와일드카드(`16.*`)이거나 비교식(`>=17.0`, `<18.0`)이고, 쉼표로 AND 조건을 연결할 수 있습니다(`>=17.0,<18.0`). 게시자(`publisher`)가 있으면 이름과 같은 방식으로 매칭합니다. 여러 정책이 동시에 맞으면 **black > managed > white** 순으로 더 강한 분류를 씁니다.
+이름 패턴은 정확 일치이며, `*` / `?` 와일드카드로 prefix·부분 일치도 됩니다(`Google Chrome*`, `*Torrent*`). `re:`로 시작하면 정규식입니다. 선택적 `versionPattern`은 정확/와일드카드(`16.*`)이거나 비교식(`>=17.0`, `<18.0`)이고, 쉼표로 AND 조건을 연결할 수 있습니다(`>=17.0,<18.0`). 게시자(`publisher`)가 있으면 이름과 같은 방식으로 매칭합니다. 여러 정책이 동시에 맞으면 **black > managed > white** 순으로 더 강한 분류를 씁니다. 관리 화면의 패턴 도우미가 이 문자열을 만들어 입력칸에 넣으며, 그 칸은 그대로 고칠 수 있습니다.
+
+정책 생성·수정·삭제는 영향 받는 설치 행의 분류와 위반을 같은 요청에서 다시 맞춥니다. 정확 이름과 버전 조건도 다음 스냅샷을 기다리지 않습니다. 이 저장은 알림을 보내지 않습니다. `POST /api/policies/preview`는 같은 본문에 선택적 `replacingPolicyId`를 받아, 저장 없이 맞는 설치 수와 샘플을 돌려줍니다. 수정 중이면 그 id의 기존 정책을 초안으로 바꿔서 계산합니다.
 
 정책·위반 API도 `AdminToken`이 필요합니다. 목록 JSON은 인벤토리 조회와 같이 `skip`, `take`, `totalCount`, `items`를 반환합니다. 쿼리 파라미터를 생략하면 JSON `take=100`, CSV `take=10000`(최대 10000)으로 동작합니다.
 
@@ -424,6 +426,7 @@ API 실행 후:
 | --- | --- | --- | --- |
 | GET | `/api/policies` | 정책 목록 | `skip`, `take`, `search`(정책 이름·버전 패턴·게시자), `classification`, `format=csv` |
 | GET | `/api/policies/{id}` | 정책 단건 | |
+| POST | `/api/policies/preview` | 저장 없이 현재 설치와 맞춰 봄. 본문은 정책 쓰기와 같고 `replacingPolicyId`만 추가 | |
 | POST | `/api/policies` | 정책 생성 (`201` + `Location`) | |
 | PUT | `/api/policies/{id}` | 정책 수정 | |
 | DELETE | `/api/policies/{id}` | 정책 삭제(관련 위반은 FK CASCADE로 함께 삭제) | |

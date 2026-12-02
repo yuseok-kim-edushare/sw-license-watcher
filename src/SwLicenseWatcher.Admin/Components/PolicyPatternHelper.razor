@@ -1,0 +1,162 @@
+<details class="pattern-helper">
+    <summary>패턴 도우미</summary>
+    <p class="hint">만든 문자열을 입력칸에 넣습니다. 넣은 뒤에는 그 칸에서 직접 고칠 수 있습니다.</p>
+    @if (!string.IsNullOrEmpty(_error))
+    {
+        <p class="error">@_error</p>
+    }
+    <div class="form-grid">
+        @if (!ProductOnly)
+        {
+            <label>넣는 곳
+                <select @bind="_target" @bind:after="Refresh">
+                    <option value="product">제품 이름</option>
+                    <option value="publisher">게시자</option>
+                    <option value="version">버전</option>
+                </select>
+            </label>
+        }
+        @if (_target != "version")
+        {
+            <label>방식
+                <select @bind="_nameKind" @bind:after="Refresh">
+                    <option value="@SoftwarePolicyNameBuild.Exact">그대로</option>
+                    <option value="@SoftwarePolicyNameBuild.Contains">포함</option>
+                    <option value="@SoftwarePolicyNameBuild.Prefix">앞에서</option>
+                    <option value="@SoftwarePolicyNameBuild.Suffix">끝에서</option>
+                    <option value="@SoftwarePolicyNameBuild.Glob">와일드카드</option>
+                    <option value="@SoftwarePolicyNameBuild.Regex">정규식</option>
+                    <option value="@SoftwarePolicyNameBuild.OneOf">여러 이름 중 하나</option>
+                </select>
+            </label>
+            @if (_nameKind == SoftwarePolicyNameBuild.OneOf)
+            {
+                <label class="wide">이름 목록
+                    <textarea @bind="_nameText" @bind:after="Refresh" placeholder="한 줄에 하나"></textarea>
+                </label>
+            }
+            else
+            {
+                <label>값
+                    <input maxlength="256" @bind="_nameText" @bind:after="Refresh" placeholder="@NamePlaceholder" />
+                </label>
+            }
+        }
+        else
+        {
+            <label>방식
+                <select @bind="_versionKind" @bind:after="Refresh">
+                    <option value="@SoftwarePolicyVersionBuild.Any">제한 없음</option>
+                    <option value="@SoftwarePolicyVersionBuild.Exact">정확히</option>
+                    <option value="@SoftwarePolicyVersionBuild.Glob">와일드카드</option>
+                    <option value="@SoftwarePolicyVersionBuild.AtLeast">이상</option>
+                    <option value="@SoftwarePolicyVersionBuild.AtMost">이하</option>
+                    <option value="@SoftwarePolicyVersionBuild.Below">미만</option>
+                    <option value="@SoftwarePolicyVersionBuild.Range">범위</option>
+                    <option value="@SoftwarePolicyVersionBuild.Raw">직접 입력</option>
+                </select>
+            </label>
+            @if (_versionKind == SoftwarePolicyVersionBuild.Range)
+            {
+                <label>최소 (이상)<input maxlength="32" @bind="_versionMin" @bind:after="Refresh" placeholder="17.0" /></label>
+                <label>최대 (미만)<input maxlength="32" @bind="_versionMax" @bind:after="Refresh" placeholder="18.0" /></label>
+            }
+            else if (_versionKind != SoftwarePolicyVersionBuild.Any)
+            {
+                <label>값
+                    <input maxlength="64" @bind="_versionText" @bind:after="Refresh" placeholder="@VersionPlaceholder" />
+                </label>
+            }
+        }
+    </div>
+    <p class="meta">결과: @ResultText</p>
+    <div class="form-actions">
+        <button type="button" class="primary" @onclick="Apply">입력칸에 넣기</button>
+    </div>
+</details>
+
+@code {
+    [Parameter] public bool ProductOnly { get; set; }
+    [Parameter] public EventCallback<string> OnApplyProduct { get; set; }
+    [Parameter] public EventCallback<string> OnApplyPublisher { get; set; }
+    [Parameter] public EventCallback<string> OnApplyVersion { get; set; }
+
+    private string _target = "product";
+    private SoftwarePolicyNameBuild _nameKind = SoftwarePolicyNameBuild.Contains;
+    private SoftwarePolicyVersionBuild _versionKind = SoftwarePolicyVersionBuild.AtLeast;
+    private string _nameText = "";
+    private string _versionText = "";
+    private string _versionMin = "";
+    private string _versionMax = "";
+    private string _error = "";
+    private string? _pattern;
+    private bool _ready;
+
+    private string ResultText => !_ready ? "—" : string.IsNullOrEmpty(_pattern) ? "(비움)" : _pattern;
+
+    private string NamePlaceholder => _nameKind switch
+    {
+        SoftwarePolicyNameBuild.Glob => "Google Chrome*",
+        SoftwarePolicyNameBuild.Regex => @"^알집 (10\.94|12\.13)$",
+        SoftwarePolicyNameBuild.Prefix => "Google Chrome",
+        SoftwarePolicyNameBuild.Suffix => "Viewer",
+        _ => "uTorrent"
+    };
+
+    private string VersionPlaceholder => _versionKind switch
+    {
+        SoftwarePolicyVersionBuild.Glob => "16.*",
+        SoftwarePolicyVersionBuild.Raw => ">=17.0,<18.0",
+        _ => "17.0"
+    };
+
+    private void Refresh()
+    {
+        _ready = _target == "version" ? TryVersion(out _pattern, out _error) : TryName(out var name, out _error) && Assign(name);
+        if (!_ready && _target != "version")
+        {
+            _pattern = null;
+        }
+    }
+
+    private bool Assign(string pattern)
+    {
+        _pattern = pattern;
+        return true;
+    }
+
+    private bool TryName(out string pattern, out string error) =>
+        SoftwarePolicyPatternBuilder.TryBuildProductPattern(_nameKind, _nameText, out pattern, out error);
+
+    private bool TryVersion(out string? pattern, out string error) =>
+        SoftwarePolicyPatternBuilder.TryBuildVersionPattern(_versionKind, VersionFirst(), VersionSecond(), out pattern, out error);
+
+    private string? VersionFirst() =>
+        _versionKind == SoftwarePolicyVersionBuild.Range ? _versionMin : _versionText;
+
+    private string? VersionSecond() =>
+        _versionKind == SoftwarePolicyVersionBuild.Range ? _versionMax : null;
+
+    private async Task Apply()
+    {
+        Refresh();
+        if (!_ready)
+        {
+            return;
+        }
+
+        if (_target == "version")
+        {
+            await OnApplyVersion.InvokeAsync(_pattern ?? "");
+            return;
+        }
+
+        if (ProductOnly || _target == "product")
+        {
+            await OnApplyProduct.InvokeAsync(_pattern);
+            return;
+        }
+
+        await OnApplyPublisher.InvokeAsync(_pattern);
+    }
+}

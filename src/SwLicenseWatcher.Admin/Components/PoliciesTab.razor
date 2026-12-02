@@ -31,11 +31,50 @@
         <label class="wide">메모<input maxlength="1024" @bind="_notes" /></label>
         <label class="check"><input type="checkbox" @bind="_enabled" />사용</label>
     </div>
+    <PolicyPatternHelper OnApplyProduct="ApplyProductPattern" OnApplyPublisher="ApplyPublisherPattern" OnApplyVersion="ApplyVersionPattern" />
     <div class="form-actions">
         <button type="button" class="primary" @onclick="SaveAsync">저장</button>
+        <button type="button" @onclick="PreviewAsync">미리보기</button>
         <button type="button" @onclick="ResetForm">새로 만들기</button>
         <button type="button" class="danger" disabled="@(_id is null)" @onclick="DeleteAsync">삭제</button>
     </div>
+    @if (_preview is not null)
+    {
+        <div class="preview-panel">
+            <p class="meta">맞는 설치 @_preview.MatchingInstallCount 건, PC @_preview.MatchingDeviceCount 대, 제품 @_preview.MatchingProductCount 개. 이 정책이 분류를 정하는 설치 @_preview.ChosenInstallCount 건.</p>
+            @if (!_enabled)
+            {
+                <p class="hint">사용이 꺼져 있으면 이 정책은 설치에 적용되지 않습니다. 저장하면 이전에 이 정책이 잡고 있던 설치는 다른 정책이나 미분류로 돌아갑니다.</p>
+            }
+            else if (_preview.MatchingInstallCount == 0)
+            {
+                <p class="hint">지금 수집된 설치 중에는 맞는 항목이 없습니다.</p>
+            }
+            else
+            {
+                <table class="data">
+                    <thead><tr><th>제품</th><th>버전</th><th>게시자</th><th>PC 수</th><th>결과</th><th>선택</th></tr></thead>
+                    <tbody>
+                        @foreach (var sample in _preview.Samples)
+                        {
+                            <tr>
+                                <td>@Dash(sample.Name)</td>
+                                <td>@Dash(sample.Version)</td>
+                                <td>@Dash(sample.Publisher)</td>
+                                <td>@sample.DeviceCount</td>
+                                <td>@sample.ResultingClassification</td>
+                                <td>@(sample.ChosenByThisPolicy ? "이 정책" : "다른 정책 (" + Dash(sample.WinningProductName) + ")")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                @if (_preview.Samples.Count == SoftwarePolicyPreview.MaxSamples)
+                {
+                    <p class="hint">표는 PC가 많은 순으로 @SoftwarePolicyPreview.MaxSamples 개까지입니다.</p>
+                }
+            }
+        </div>
+    }
 </section>
 
 <div class="toolbar">
@@ -105,6 +144,7 @@
     private string _license = "";
     private string _notes = "";
     private bool _enabled = true;
+    private SoftwarePolicyPreviewResponse? _preview;
 
     public override Task RefreshAsync() => LoadAsync(async () =>
     {
@@ -132,6 +172,7 @@
         _license = row.DefaultLicenseSource ?? "";
         _notes = row.Notes ?? "";
         _enabled = row.Enabled;
+        _preview = null;
     }
 
     private void ResetForm()
@@ -145,18 +186,37 @@
         _notes = "";
         _enabled = true;
         _policyError = "";
+        _preview = null;
     }
 
-    private async Task SaveAsync()
+    private void ApplyProductPattern(string value)
     {
-        _policyError = "";
+        _product = value;
+        _preview = null;
+    }
+
+    private void ApplyPublisherPattern(string value)
+    {
+        _publisher = value;
+        _preview = null;
+    }
+
+    private void ApplyVersionPattern(string value)
+    {
+        _version = value;
+        _preview = null;
+    }
+
+    private bool TryBuildRequest(out SoftwarePolicyWriteRequest request)
+    {
         if (!SoftwarePolicyClassificationNames.TryParse(_classification, out var classification))
         {
             _policyError = "분류를 선택하세요.";
-            return;
+            request = null!;
+            return false;
         }
 
-        var request = new SoftwarePolicyWriteRequest(
+        request = new SoftwarePolicyWriteRequest(
             _product.Trim(),
             EmptyToNull(_publisher),
             EmptyToNull(_version),
@@ -164,6 +224,45 @@
             EmptyToNull(_notes),
             _enabled,
             LicenseSourceNames.ForManagedPolicy(classification, EmptyToNull(_license)));
+        return true;
+    }
+
+    private async Task PreviewAsync()
+    {
+        _policyError = "";
+        if (!TryBuildRequest(out var request))
+        {
+            return;
+        }
+
+        var previewRequest = new SoftwarePolicyPreviewRequest(
+            request.ProductName,
+            request.Publisher,
+            request.VersionPattern,
+            request.Classification,
+            request.Notes,
+            request.Enabled,
+            request.DefaultLicenseSource,
+            _id);
+        SoftwarePolicyPreviewResponse? preview = null;
+        var succeeded = await Requests.RunAsync(async () =>
+        {
+            preview = await Api.PreviewPolicyAsync(previewRequest);
+        }, message => _policyError = message);
+        if (succeeded)
+        {
+            _preview = preview;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        _policyError = "";
+        if (!TryBuildRequest(out var request))
+        {
+            return;
+        }
+
         var succeeded = await Requests.RunAsync(async () =>
         {
             if (_id is { } id)

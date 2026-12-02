@@ -317,4 +317,31 @@ public class SoftwarePolicyValidatorTests
             out error));
         Assert.Equal(string.Empty, error);
     }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("16.*")]
+    [InlineData(">=17.0,<18.0")]
+    [InlineData("*")]
+    public void TryValidate_accepts_version_patterns(string? pattern)
+    {
+        Assert.True(SoftwarePolicyValidator.TryValidate(
+            new SoftwarePolicyWriteRequest("Office", null, pattern, SoftwarePolicyClassification.Blacklist, null),
+            out var error));
+        Assert.Equal(string.Empty, error);
+    }
+
+    [Theory]
+    [InlineData(">=")]
+    [InlineData(">")]
+    [InlineData("==17")]
+    [InlineData("re:[")]
+    public void TryValidate_rejects_invalid_version_patterns(string pattern)
+    {
+        Assert.False(SoftwarePolicyValidator.TryValidate(
+            new SoftwarePolicyWriteRequest("Office", null, pattern, SoftwarePolicyClassification.Blacklist, null),
+            out var error));
+        Assert.Equal("The version pattern is invalid.", error);
+    }
 }

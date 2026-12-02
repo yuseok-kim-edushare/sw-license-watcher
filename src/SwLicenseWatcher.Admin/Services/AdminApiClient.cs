@@ -109,6 +109,11 @@ public sealed class AdminApiClient(HttpClient http, IJSRuntime js)
     public Task<PolicyListResponse> GetPoliciesAsync(string query, CancellationToken cancellationToken = default) =>
         GetAsync<PolicyListResponse>($"/api/policies?{query}", cancellationToken);
 
+    public Task<SoftwarePolicyPreviewResponse> PreviewPolicyAsync(
+        SoftwarePolicyPreviewRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendJsonAsync<SoftwarePolicyPreviewResponse>(HttpMethod.Post, "/api/policies/preview", request, cancellationToken);
+
     public Task<SoftwarePolicyEntry> CreatePolicyAsync(SoftwarePolicyWriteRequest request, CancellationToken cancellationToken = default) =>
         SendJsonAsync<SoftwarePolicyEntry>(HttpMethod.Post, "/api/policies", request, cancellationToken);
 

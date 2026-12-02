@@ -15,6 +15,36 @@ internal static class PolicyCrudEndpoints
             var policy = await repository.GetPolicyAsync(id, cancellationToken);
             return policy is null ? Results.NotFound() : Results.Ok(policy);
         });
+        endpoints.MapPost("/api/policies/preview", async (
+            SoftwarePolicyPreviewRequest request,
+            IPolicyStore repository,
+            CancellationToken cancellationToken) =>
+        {
+            if (request is null)
+            {
+                return Results.BadRequest("The policy payload is required.");
+            }
+
+            if (request.ReplacingPolicyId is < 1)
+            {
+                return Results.BadRequest("replacingPolicyId must be a positive policy id.");
+            }
+
+            var write = new SoftwarePolicyWriteRequest(
+                request.ProductName,
+                request.Publisher,
+                request.VersionPattern,
+                request.Classification,
+                request.Notes,
+                request.Enabled,
+                request.DefaultLicenseSource);
+            if (!SoftwarePolicyValidator.TryValidate(write, out var validationError))
+            {
+                return Results.BadRequest(validationError);
+            }
+
+            return Results.Ok(await repository.PreviewPolicyAsync(request, cancellationToken));
+        });
         endpoints.MapPost("/api/policies", async (
             SoftwarePolicyWriteRequest request,
             IPolicyStore repository,

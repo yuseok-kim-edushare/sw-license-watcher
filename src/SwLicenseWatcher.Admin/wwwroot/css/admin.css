@@ -185,6 +185,33 @@ button.danger:hover:not(:disabled), button.logout:hover { color: var(--danger); 
 .form-grid { margin: 12px 0; }
 .form-grid .wide { flex: 1 1 240px; }
 
+.pattern-helper {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  background: #f8fafc;
+}
+
+.pattern-helper summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.pattern-helper textarea {
+  width: 100%;
+  min-height: 72px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font: inherit;
+  color: var(--text);
+  background: #fff;
+}
+
+.preview-panel { margin-top: 12px; }
+.preview-panel table.data { margin-top: 8px; }
+
 table.data {
   width: 100%;
   border-collapse: collapse;

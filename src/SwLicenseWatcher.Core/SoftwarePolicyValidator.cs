@@ -35,7 +35,8 @@ public static class SoftwarePolicyValidator
         }
 
         if (!SoftwarePolicyMatcher.TryValidatePattern(request.ProductName, out error) ||
-            !SoftwarePolicyMatcher.TryValidatePattern(request.Publisher, out error))
+            !SoftwarePolicyMatcher.TryValidatePattern(request.Publisher, out error) ||
+            !SoftwarePolicyMatcher.TryValidateVersionPattern(request.VersionPattern, out error))
         {
             return false;
         }

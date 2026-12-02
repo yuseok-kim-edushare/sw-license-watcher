@@ -145,6 +145,7 @@
                         <textarea maxlength="1024" @bind="_softwareNotes"></textarea>
                     </label>
                     <p class="hint">이름을 그대로 두면 이 제품 전체에 적용됩니다. `*` `?` 또는 `re:`로 바꾸면 그 패턴의 정책으로 저장됩니다. 예: re:^알집 (10\.94|12\.13)$</p>
+                    <PolicyPatternHelper ProductOnly="true" OnApplyProduct="UsePolicyPattern" />
                     <button type="button" class="primary" @onclick="SaveClassificationAsync">분류·메모 저장</button>
                 </div>
                 <p class="meta">설치 PC @_softwareTotal 대</p>
@@ -513,6 +514,8 @@
             await Changed.InvokeAsync();
         }
     }
+
+    private void UsePolicyPattern(string pattern) => _policyPattern = pattern;
 
     private async Task SaveClassificationAsync()
     {

@@ -104,6 +104,61 @@ public static class SoftwarePolicyMatcher
         return true;
     }
 
+    public static bool TryValidateVersionPattern(string? pattern, out string error)
+    {
+        error = string.Empty;
+        if (string.IsNullOrWhiteSpace(pattern))
+        {
+            return true;
+        }
+
+        var conditions = pattern.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        foreach (var condition in conditions)
+        {
+            if (condition == "*")
+            {
+                continue;
+            }
+
+            if (TryParseComparison(condition, out _, out var expected))
+            {
+                if (!IsComparisonVersion(expected))
+                {
+                    error = "The version pattern is invalid.";
+                    return false;
+                }
+
+                continue;
+            }
+
+            if (condition[0] is '>' or '<' or '=' || !TryValidatePattern(condition, out _))
+            {
+                error = "The version pattern is invalid.";
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool IsComparisonVersion(string version)
+    {
+        if (version.Length == 0 || version[0] is '<' or '>' or '=' || version.IndexOfAny([',', '*', '?']) >= 0)
+        {
+            return false;
+        }
+
+        foreach (var character in version)
+        {
+            if (char.IsAsciiDigit(character))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     internal static bool MatchesPattern(string value, string pattern)
     {
         value = value.Trim();

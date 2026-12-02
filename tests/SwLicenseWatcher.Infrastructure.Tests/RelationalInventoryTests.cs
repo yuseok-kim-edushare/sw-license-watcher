@@ -589,6 +589,104 @@ public abstract class RelationalInventoryTests
         Assert.Equal(0, await Context.RemoveRowsLeftByDeletedPcsAsync(token));
     }
 
+    [Fact]
+    public async Task Policy_edits_recolor_installs_and_sync_violations_immediately()
+    {
+        EnsureAvailable();
+        var token = TestContext.Current.CancellationToken;
+        var deviceCode = Unique("PC");
+        var otherCode = Unique("PC");
+        var name = Unique("Office");
+        var other = Unique("Editor");
+        var collected = DateTimeOffset.UtcNow;
+
+        Assert.True((await Context.SaveSnapshotAsync(
+            Snapshot(deviceCode, collected, Software(name, "1.2"), Software(name, "2.0"), Software(other, "1")),
+            token)).Applied);
+        Assert.True((await Context.SaveSnapshotAsync(
+            Snapshot(otherCode, collected, Software(name, "1.2")),
+            token)).Applied);
+
+        var preview = await Context.PreviewPolicyAsync(
+            new SoftwarePolicyPreviewRequest(name, null, "1.*", SoftwarePolicyClassification.Blacklist, null),
+            token);
+        Assert.Equal(2, preview.MatchingInstallCount);
+        Assert.Equal(2, preview.MatchingDeviceCount);
+        Assert.Equal(1, preview.MatchingProductCount);
+        Assert.Equal(2, preview.ChosenInstallCount);
+
+        var created = await Context.CreatePolicyAsync(
+            new SoftwarePolicyWriteRequest(name, null, "1.*", SoftwarePolicyClassification.Blacklist, "old"),
+            token);
+
+        var detail = await Context.GetDeviceAsync(deviceCode, classification: null, token);
+        Assert.Equal(SoftwarePolicyClassificationNames.Black, Install(detail, name, "1.2").Classification);
+        Assert.Equal(SoftwarePolicyClassificationNames.Unclassified, Install(detail, name, "2.0").Classification);
+        Assert.Equal(SoftwarePolicyClassificationNames.Unclassified, Install(detail, other, "1").Classification);
+        Assert.Equal(name, Assert.Single((await Context.ListViolationsAsync(0, 10, deviceCode, since: null, token)).Items).SoftwareName);
+
+        await Context.UpdatePolicyAsync(
+            created.Id,
+            new SoftwarePolicyWriteRequest(name, null, null, SoftwarePolicyClassification.Whitelist, "cleared"),
+            token);
+        detail = await Context.GetDeviceAsync(deviceCode, classification: null, token);
+        Assert.Equal(SoftwarePolicyClassificationNames.White, Install(detail, name, "1.2").Classification);
+        Assert.Equal(SoftwarePolicyClassificationNames.White, Install(detail, name, "2.0").Classification);
+        Assert.Equal(0, (await Context.ListViolationsAsync(0, 10, deviceCode, since: null, token)).TotalCount);
+        Assert.Equal(0, (await Context.ListViolationsAsync(0, 10, otherCode, since: null, token)).TotalCount);
+
+        var blocked = await Context.CreatePolicyAsync(
+            new SoftwarePolicyWriteRequest(other, null, null, SoftwarePolicyClassification.Blacklist, null),
+            token);
+        detail = await Context.GetDeviceAsync(deviceCode, classification: null, token);
+        Assert.Equal(SoftwarePolicyClassificationNames.Black, Install(detail, other, "1").Classification);
+        Assert.Equal(other, Assert.Single((await Context.ListViolationsAsync(0, 10, deviceCode, since: null, token)).Items).SoftwareName);
+
+        Assert.True(await Context.DeletePolicyAsync(blocked.Id, token));
+        detail = await Context.GetDeviceAsync(deviceCode, classification: null, token);
+        Assert.Equal(SoftwarePolicyClassificationNames.Unclassified, Install(detail, other, "1").Classification);
+        Assert.Equal(0, (await Context.ListViolationsAsync(0, 10, deviceCode, since: null, token)).TotalCount);
+    }
+
+    [Fact]
+    public async Task Version_narrowing_keeps_the_violation_for_the_version_that_still_matches()
+    {
+        EnsureAvailable();
+        var token = TestContext.Current.CancellationToken;
+        var deviceCode = Unique("PC");
+        var name = Unique("Office");
+
+        Assert.True((await Context.SaveSnapshotAsync(
+            Snapshot(deviceCode, DateTimeOffset.UtcNow, Software(name, "1.2"), Software(name, "2.0")),
+            token)).Applied);
+        var created = await Context.CreatePolicyAsync(
+            new SoftwarePolicyWriteRequest(name, null, null, SoftwarePolicyClassification.Blacklist, null),
+            token);
+        Assert.Equal(1, (await Context.ListViolationsAsync(0, 10, deviceCode, since: null, token)).TotalCount);
+
+        await Context.UpdatePolicyAsync(
+            created.Id,
+            new SoftwarePolicyWriteRequest(name, null, "1.*", SoftwarePolicyClassification.Blacklist, null),
+            token);
+
+        var detail = await Context.GetDeviceAsync(deviceCode, classification: null, token);
+        Assert.Equal(SoftwarePolicyClassificationNames.Black, Install(detail, name, "1.2").Classification);
+        Assert.Equal(SoftwarePolicyClassificationNames.Unclassified, Install(detail, name, "2.0").Classification);
+        var violation = Assert.Single((await Context.ListViolationsAsync(0, 10, deviceCode, since: null, token)).Items);
+        Assert.Equal(name, violation.SoftwareName);
+        Assert.Equal("1.2", violation.SoftwareVersion);
+    }
+
+    private static InstalledSoftwareEntry Install(DeviceDetail? detail, string name, string version)
+    {
+        if (detail is null)
+        {
+            throw new InvalidOperationException("The device was not stored.");
+        }
+
+        return detail.InstalledSoftware.Single(item => item.Name == name && item.Version == version);
+    }
+
     protected static string Unique(string prefix) => prefix + "-" + Guid.NewGuid().ToString("N")[..12];
 
     protected static InventoryIngestionRequest Snapshot(
