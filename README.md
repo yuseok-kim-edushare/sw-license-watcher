@@ -62,7 +62,7 @@
   - Bearer 토큰 인증(에이전트/관리자 역할 분리). 관리자 API는 선택적으로 OAuth 2 Resource Server JWT도 허용. 원격 요청 HTTPS 강제, 수집 POST 본문 크기 제한(스냅샷 8 MiB, 하트비트 64 KiB)
   - 헬스체크: `/health`(인증 제외)는 활성 DB에 `SELECT 1`로 연결을 확인하고, 실패 시 503과 일반화된 사유만 반환
   - 설계/스키마 API: `/api/design`, `/api/schema`, `GET`/`POST` `/api/schema/sql`. 기동 후 백그라운드에서 없는 테이블/컬럼을 맞춤
-  - 업데이트: `/api/updates/worker/manifest`, GitHub Release 가져오기 `/api/updates/worker/github`, 캐시된 Worker ZIP `GET /api/updates/worker/package/{version}` (토큰 없음. 0.1.x 클라이언트가 이 주소로 파일을 받음). 설치 관리자 배포 기준은 관리자 전용 `GET`/`PUT /api/updates/installer/manifest`, `POST /api/updates/installer/github`, 캐시된 Packager ZIP `GET /api/updates/installer/package/{version}`
+  - 업데이트: `/api/updates/worker/manifest`, GitHub Release에서 Worker ZIP과 설치 관리자 ZIP을 한 번에 가져오는 `POST /api/updates/worker/github`와 `POST /api/updates/installer/github`(둘은 같은 작업), 캐시된 Worker ZIP `GET /api/updates/worker/package/{version}` (토큰 없음. 0.1.x 클라이언트가 이 주소로 파일을 받음). 설치 관리자 배포 기준은 관리자 전용 `GET`/`PUT /api/updates/installer/manifest`, 캐시된 Packager ZIP `GET /api/updates/installer/package/{version}`
   - 서버 패치: `GET /api/updates/server`, `POST /api/updates/server/github`, `POST /api/updates/server/apply` (관리자만). 패키지는 실행 중인 호스트용 ZIP만 가져오고, 교체와 재시작은 수동으로 설치한 Windows 또는 Linux 도우미가 합니다
   - 소프트웨어 정책 CRUD: `/api/policies` (목록은 페이징·검색·분류 필터·CSV). `POST /api/policies/preview`는 저장하지 않고 현재 설치에 걸리는 수를 돌려줌
   - 블랙리스트 위반 목록: `/api/violations` (페이징·검색·기간 필터·CSV)
@@ -302,7 +302,7 @@ END
 
 회사 예시 매핑(`company_pc` / `company_stale_heartbeat_notification`)을 쓰는 기존 DB는 테이블·컬럼·FK 이름을 설정값에 맞게 바꿉니다.
 
-Watchdog에는 Worker 실행 파일이 설치된 `Watchdog__WorkerInstallDirectory`와 업데이트 후 확인할 `Watchdog__WorkerHealthFilePath`도 설정합니다. 이 경로는 Worker의 `Agent__HealthFilePath`와 동일해야 하며, Worker 서비스 계정이 쓰고 Watchdog 서비스 계정이 읽을 수 있어야 합니다. 자체 패치 ZIP(`SwLicenseWatcher.Agent.Worker-{version}.zip`)은 Worker 실행 파일이 있는 폴더에 `watchdog-update/`를 함께 넣습니다. Worker 실행 파일은 하나여야 합니다. Watchdog가 그 폴더로 Worker를 교체하고 health가 확인되면, Worker가 Watchdog를 백업한 뒤 교체하고 서비스를 다시 시작합니다. 두 서비스 모두 설치 폴더의 `appsettings.json`(및 `appsettings.*.json`)을 유지합니다. `RequireAuthenticode`가 `true`이면 ZIP의 모든 EXE/DLL이 신뢰된 Authenticode 서명을 가져야 합니다. Windows API에 `Signing:Artifact`가 구성되어 있으면 받은 패키지를 서명한 뒤 핀 해시를 다시 계산하고 `RequireAuthenticode`를 `true`로 저장합니다. 구성이 없으면 서명하지 않고 `false`로 저장합니다. 절차는 [docs/patch-management.ko.md](docs/patch-management.ko.md), Azure 호출 구성은 [docs/artifact-signing.ko.md](docs/artifact-signing.ko.md)에 있습니다.
+Watchdog에는 Worker 실행 파일이 설치된 `Watchdog__WorkerInstallDirectory`와 업데이트 후 확인할 `Watchdog__WorkerHealthFilePath`도 설정합니다. 이 경로는 Worker의 `Agent__HealthFilePath`와 동일해야 하며, Worker 서비스 계정이 쓰고 Watchdog 서비스 계정이 읽을 수 있어야 합니다. 자체 패치 ZIP(`SwLicenseWatcher.Agent.Worker-{version}.zip`)은 Worker 실행 파일이 있는 폴더에 `watchdog-update/`를 함께 넣습니다. Worker 실행 파일은 하나여야 합니다. Watchdog가 그 폴더로 Worker를 교체하고 health가 확인되면, Worker가 Watchdog를 백업한 뒤 교체하고 서비스를 다시 시작합니다. 두 서비스 모두 설치 폴더의 `appsettings.json`(및 `appsettings.*.json`)을 유지합니다. `RequireAuthenticode`가 `true`이면 ZIP의 모든 EXE/DLL이 신뢰된 Authenticode 서명을 가져야 합니다. Windows API에 `Signing:Artifact`가 구성되어 있으면 Worker ZIP과 설치 관리자 ZIP을 한 번에 받은 뒤 Worker, Watchdog, Toast 실행 파일을 차례로 서명하고 이어서 설치용 실행 파일을 서명합니다. 두 핀의 해시를 다시 계산하고 `RequireAuthenticode`를 `true`로 저장합니다. 구성이 없으면 서명하지 않고 `false`로 저장합니다. 절차는 [docs/patch-management.ko.md](docs/patch-management.ko.md), Azure 호출 구성은 [docs/artifact-signing.ko.md](docs/artifact-signing.ko.md)에 있습니다.
 
 ## 서버 알림 (웹훅 / SMTP)
 

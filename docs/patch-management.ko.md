@@ -13,11 +13,10 @@ Watchdog이 `GET /api/updates/worker/manifest`를 읽고 Worker ZIP을 받아 �
 `Updates:Worker`는 기동 시드입니다. 테이블에 행이 없을 때만 복사되고, 이후 핀은 DB가 권위입니다.
 
 1. API `Updates:GitHub:Owner`와 `Repository`에 CD가 올리는 저장소를 넣습니다. 비공개면 `Token`도 넣습니다.
-2. `/admin` **업데이트**에서 릴리스를 고르고 **패키지 가져오고 핀 저장**을 누릅니다.
-3. 서버가 `SHA256SUMS.txt`로 Worker ZIP을 검증합니다.
-4. `SignClientPackages` 기본값은 `false`입니다. 꺼져 있으면 ZIP을 그대로 캐시하고 `RequireAuthenticode`를 `false`로 저장하며 알림은 보내지 않습니다.
-5. 이 값을 `true`로 켜고 Azure 서명 값이 모두 있으면, 서명 전용 백그라운드 작업이 ZIP의 EXE/DLL을 서명한 뒤 다시 압축하고 SHA-256을 다시 계산합니다. 핀의 `Sha256`은 이 값이고 `RequireAuthenticode`는 `true`입니다. 서명이 실패하거나 서명 구성이 없으면 핀은 바꾸지 않고, 웹훅이나 SMTP가 있을 때 서명 실패 알림을 보냅니다. Azure 계정으로 이 경로가 실제로 되는지는 회사에서 Artifact Signing을 확보한 뒤에 확인합니다.
-6. 핀의 `PackageUrl`은 `https://<API>/api/updates/worker/package/{version}`입니다. 이 GET은 토큰 없이 ZIP을 돌려줍니다. PC가 GitHub에 나갈 필요가 없습니다.
+2. `/admin` **업데이트**에서 릴리스를 고르고 **Worker와 설치 관리자 가져오기**를 누릅니다. 서버가 그 Release의 Worker ZIP과 설치 관리자 ZIP을 `SHA256SUMS.txt`로 함께 검증합니다. 둘 중 하나라도 없으면 캐시와 두 핀을 바꾸지 않습니다.
+3. `SignClientPackages` 기본값은 `false`입니다. 꺼져 있으면 두 ZIP을 그대로 캐시하고 두 핀의 `RequireAuthenticode`를 `false`로 저장하며 알림은 보내지 않습니다.
+4. 이 값을 `true`로 켜고 Azure 서명 값이 모두 있으면, 서명 전용 백그라운드 작업이 파일을 하나씩 서명합니다. 순서는 두 ZIP의 Worker, Watchdog, Toast 실행 파일, 남은 EXE/DLL, 그 다음 설치용 실행 파일입니다. 서명이 끝나면 두 ZIP을 다시 압축하고 SHA-256을 다시 계산합니다. 두 핀의 `Sha256`은 이 값이고 `RequireAuthenticode`는 `true`입니다. 서명이 실패하거나 서명 구성이 없으면 두 핀은 바꾸지 않고, 웹훅이나 SMTP가 있을 때 서명 실패 알림을 한 번 보냅니다. Azure 계정으로 이 경로가 실제로 되는지는 회사에서 Artifact Signing을 확보한 뒤에 확인합니다.
+5. 핀의 `PackageUrl`은 `https://<API>/api/updates/worker/package/{version}`입니다. 이 GET은 토큰 없이 ZIP을 돌려줍니다. PC가 GitHub에 나갈 필요가 없습니다.
 
 Watchdog는 매니페스트의 SHA-256을 확인한 뒤, `RequireAuthenticode`가 `true`이면 ZIP 안 모든 EXE/DLL의 Authenticode가 신뢰될 때만 적용합니다. 적용 후 health가 실패하면 백업에서 Worker를 롤백합니다.
 
@@ -27,10 +26,9 @@ Watchdog는 매니페스트의 SHA-256을 확인한 뒤, `RequireAuthenticode`�
 
 새 PC에 나눠 줄 Packager ZIP의 기준입니다. Worker 핀과 다른 행이고, 직원 PC에 자동으로 적용되지 않습니다.
 
-1. `/admin` **업데이트**의 **설치 관리자 배포 기준**에서 릴리스를 고르고 **패키지 가져오고 기준 저장**을 누릅니다. 최신 릴리스를 고르면 서버가 그 Release의 `SwLicenseWatcher.Packager-{version}.zip`과 `SHA256SUMS.txt`를 받습니다.
-2. 해시가 맞으면 `Updates:GitHub:PackageDirectory`에 캐시하고 핀의 `PackageUrl`을 `https://<API>/api/updates/installer/package/{version}`으로 둡니다. 이 GET은 관리자 토큰이 있어야 합니다.
-3. 화면의 **캐시된 ZIP 받기**로 그 파일을 받은 뒤, [packager-setup.ko.md](packager-setup.ko.md)대로 회사 Setup.exe를 만듭니다.
-4. 클라이언트 서명을 켠 경우 Worker 패키지와 같이 EXE/DLL을 서명한 뒤 해시를 다시 계산합니다. 서명에 실패하면 이 행은 바꾸지 않습니다.
+1. `/admin` **업데이트**에서 릴리스를 고르고 **Worker와 설치 관리자 가져오기**를 누릅니다. 설치 관리자만 따로 가져오지 않습니다. 해시가 맞으면 `Updates:GitHub:PackageDirectory`에 캐시하고 핀의 `PackageUrl`을 `https://<API>/api/updates/installer/package/{version}`으로 둡니다. 이 GET은 관리자 토큰이 있어야 합니다.
+2. 화면의 **캐시된 ZIP 받기**로 그 파일을 받은 뒤, [packager-setup.ko.md](packager-setup.ko.md)대로 회사 Setup.exe를 만듭니다.
+3. 클라이언트 서명을 켠 경우 위의 서명 순서로 설치용 실행 파일까지 서명한 뒤 해시를 다시 계산합니다. 서명에 실패하면 Worker 핀과 이 행을 바꾸지 않습니다.
 
 버전, 패키지 URL, SHA-256을 직접 저장할 수도 있습니다. 그 주소가 회사 HTTPS이면 IT가 그 ZIP을 받아 포장합니다.
 

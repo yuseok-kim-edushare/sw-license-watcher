@@ -77,8 +77,9 @@ internal static class InstallerUpdateEndpoints
         {
             try
             {
-                var imported = await importer.ImportInstallerAsync(
+                var imported = await importer.ImportClientPackagesAsync(
                     request ?? new GitHubWorkerUpdateImportRequest(),
+                    version => WorkerUpdatePackageUrls.ForRequest(http.Request, version),
                     version => WorkerUpdatePackageUrls.ForInstallerRequest(http.Request, version),
                     cancellationToken);
                 return Results.Ok(imported);

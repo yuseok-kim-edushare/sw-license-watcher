@@ -112,76 +112,121 @@ public class GitHubWorkerUpdateImporterTests : IDisposable
     private readonly string _root = Path.Combine(Path.GetTempPath(), "slw-gh-" + Guid.NewGuid().ToString("N"));
 
     [Fact]
-    public async Task ImportAsync_downloads_verifies_caches_and_pins()
+    public async Task ImportClientPackagesAsync_downloads_both_zips_once_and_pins_both()
     {
-        var zip = "worker-package"u8.ToArray();
-        var sha = Convert.ToHexString(SHA256.HashData(zip)).ToLowerInvariant();
-        var sums = $"{sha}  SwLicenseWatcher.Agent.Worker-1.2.3.zip{Environment.NewLine}";
-        var handler = new GitHubHandler(zip, sums);
+        var worker = "worker-package"u8.ToArray();
+        var packager = "packager-package"u8.ToArray();
+        var workerSha = Sha(worker);
+        var packagerSha = Sha(packager);
+        var handler = new GitHubHandler(worker, packager, Checksums(worker, packager));
         var store = new MemoryPinStore();
         var unsigned = new RecordingUnsignedPackageNotifier();
         var importer = CreateImporter(handler, store, unsignedPackages: unsigned);
 
-        var imported = await importer.ImportAsync(
+        var imported = await importer.ImportClientPackagesAsync(
             new GitHubWorkerUpdateImportRequest("1.2.3"),
             version => $"https://license.contoso.local/api/updates/worker/package/{version}",
-            CancellationToken.None);
-
-        Assert.Equal("1.2.3", imported.Version);
-        Assert.Equal(sha, imported.Sha256);
-        Assert.True(imported.Pinned);
-        Assert.Equal("https://license.contoso.local/api/updates/worker/package/1.2.3", imported.PackageUrl);
-        Assert.Equal("1.2.3", store.Pin?.Version);
-        Assert.Equal(sha, store.Pin?.Sha256);
-        Assert.Equal("https://license.contoso.local/api/updates/worker/package/1.2.3", store.Pin?.PackageUrl);
-        Assert.False(store.Pin?.RequireAuthenticode);
-        Assert.Empty(unsigned.Calls);
-        Assert.True(File.Exists(Path.Combine(_root, "SwLicenseWatcher.Agent.Worker-1.2.3.zip")));
-        Assert.Contains("/releases/tags/1.2.3", handler.Paths, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task ImportInstallerAsync_caches_the_packager_zip_and_leaves_the_worker_pin()
-    {
-        var zip = "packager-package"u8.ToArray();
-        var sha = Convert.ToHexString(SHA256.HashData(zip)).ToLowerInvariant();
-        var sums = $"{sha}  SwLicenseWatcher.Packager-1.2.3.zip{Environment.NewLine}";
-        var store = new MemoryPinStore();
-        var importer = CreateImporter(new GitHubHandler(zip, sums), store);
-
-        var imported = await importer.ImportInstallerAsync(
-            new GitHubWorkerUpdateImportRequest("1.2.3"),
             version => $"https://license.contoso.local/api/updates/installer/package/{version}",
             CancellationToken.None);
 
-        Assert.Equal("1.2.3", imported.Version);
-        Assert.Equal(sha, imported.Sha256);
-        Assert.True(imported.Pinned);
-        Assert.Equal("https://license.contoso.local/api/updates/installer/package/1.2.3", imported.PackageUrl);
+        Assert.Equal("1.2.3", imported.Worker.Version);
+        Assert.Equal(workerSha, imported.Worker.Sha256);
+        Assert.True(imported.Worker.Pinned);
+        Assert.Equal("https://license.contoso.local/api/updates/worker/package/1.2.3", imported.Worker.PackageUrl);
+        Assert.Equal(packagerSha, imported.Installer.Sha256);
+        Assert.True(imported.Installer.Pinned);
+        Assert.Equal("https://license.contoso.local/api/updates/installer/package/1.2.3", imported.Installer.PackageUrl);
+        Assert.Equal("1.2.3", store.Pin?.Version);
+        Assert.Equal(workerSha, store.Pin?.Sha256);
+        Assert.False(store.Pin?.RequireAuthenticode);
         var installer = store.PinFor(InstallerDeploymentPin.TargetName);
         Assert.NotNull(installer);
         Assert.Equal(InstallerDeploymentPin.TargetName, installer.TargetServiceName);
-        Assert.Equal(sha, installer.Sha256);
+        Assert.Equal(packagerSha, installer.Sha256);
         Assert.Equal(InstallerDeploymentPin.StoredRollbackAfterMinutes, installer.RollbackAfterMinutes);
+        Assert.False(installer.RequireAuthenticode);
+        Assert.Empty(unsigned.Calls);
+        Assert.Equal("worker-package", await File.ReadAllTextAsync(WorkerCache(), TestContext.Current.CancellationToken));
+        Assert.Equal("packager-package", await File.ReadAllTextAsync(PackagerCache(), TestContext.Current.CancellationToken));
+        Assert.Equal(1, CountPath(handler.Paths, "/releases/tags/1.2.3"));
+        Assert.Equal(1, CountPath(handler.Paths, "SHA256SUMS.txt"));
+        Assert.Equal(1, CountPath(handler.Paths, "SwLicenseWatcher.Agent.Worker-1.2.3.zip"));
+        Assert.Equal(1, CountPath(handler.Paths, "SwLicenseWatcher.Packager-1.2.3.zip"));
+    }
+
+    [Fact]
+    public async Task ImportClientPackagesAsync_skips_both_pins_when_update_pin_is_false()
+    {
+        var worker = "worker-package"u8.ToArray();
+        var packager = "packager-package"u8.ToArray();
+        var store = new MemoryPinStore();
+        var importer = CreateImporter(new GitHubHandler(worker, packager, Checksums(worker, packager)), store);
+
+        var imported = await importer.ImportClientPackagesAsync(
+            new GitHubWorkerUpdateImportRequest("1.2.3", UpdatePin: false),
+            version => $"https://license.contoso.local/api/updates/worker/package/{version}",
+            version => $"https://license.contoso.local/api/updates/installer/package/{version}",
+            CancellationToken.None);
+
+        Assert.False(imported.Worker.Pinned);
+        Assert.False(imported.Installer.Pinned);
         Assert.Equal("0.0.1", store.Pin?.Version);
-        Assert.Equal(
-            "packager-package",
-            await File.ReadAllTextAsync(
-                Path.Combine(_root, "SwLicenseWatcher.Packager-1.2.3.zip"),
-                TestContext.Current.CancellationToken));
-        Assert.False(File.Exists(Path.Combine(_root, "SwLicenseWatcher.Agent.Worker-1.2.3.zip")));
+        Assert.Null(store.PinFor(InstallerDeploymentPin.TargetName));
+        Assert.True(File.Exists(WorkerCache()));
+        Assert.True(File.Exists(PackagerCache()));
+    }
+
+    [Fact]
+    public async Task ImportClientPackagesAsync_does_not_cache_when_the_packager_asset_is_missing()
+    {
+        var worker = "worker-package"u8.ToArray();
+        var packager = "packager-package"u8.ToArray();
+        var store = new MemoryPinStore();
+        var importer = CreateImporter(
+            new GitHubHandler(worker, packager, Checksums(worker, packager), includePackager: false),
+            store);
+
+        var ex = await Assert.ThrowsAsync<GitHubReleaseImportException>(() => importer.ImportClientPackagesAsync(
+            new GitHubWorkerUpdateImportRequest("1.2.3"),
+            version => $"https://license.contoso.local/api/updates/worker/package/{version}",
+            version => $"https://license.contoso.local/api/updates/installer/package/{version}",
+            CancellationToken.None));
+
+        Assert.Contains("SwLicenseWatcher.Packager-1.2.3.zip", ex.Message, StringComparison.Ordinal);
+        Assert.Equal("0.0.1", store.Pin?.Version);
+        Assert.Null(store.PinFor(InstallerDeploymentPin.TargetName));
+        Assert.False(File.Exists(WorkerCache()));
+        Assert.False(File.Exists(PackagerCache()));
+    }
+
+    [Fact]
+    public async Task ImportClientPackagesAsync_fails_before_download_without_an_installer_database()
+    {
+        var worker = "worker-package"u8.ToArray();
+        var packager = "packager-package"u8.ToArray();
+        var handler = new GitHubHandler(worker, packager, Checksums(worker, packager));
+        var importer = CreateImporter(handler, new MemoryPinStore(), connectionString: "");
+
+        var ex = await Assert.ThrowsAsync<GitHubReleaseImportException>(() => importer.ImportClientPackagesAsync(
+            new GitHubWorkerUpdateImportRequest("1.2.3"),
+            version => $"https://license.contoso.local/api/updates/worker/package/{version}",
+            version => $"https://license.contoso.local/api/updates/installer/package/{version}",
+            CancellationToken.None));
+
+        Assert.Contains("inventory database", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("", handler.Paths);
     }
 
     [Fact]
     public async Task GetSourceAsync_marks_cached_releases()
     {
-        var zip = "worker-package"u8.ToArray();
-        var sha = Convert.ToHexString(SHA256.HashData(zip)).ToLowerInvariant();
-        var handler = new GitHubHandler(zip, $"{sha}  SwLicenseWatcher.Agent.Worker-1.2.3.zip\n");
+        var worker = "worker-package"u8.ToArray();
+        var packager = "packager-package"u8.ToArray();
+        var handler = new GitHubHandler(worker, packager, Checksums(worker, packager));
         Directory.CreateDirectory(_root);
         await File.WriteAllBytesAsync(
             Path.Combine(_root, "SwLicenseWatcher.Agent.Worker-1.2.3.zip"),
-            zip,
+            worker,
             TestContext.Current.CancellationToken);
         var importer = CreateImporter(handler, new MemoryPinStore());
 
@@ -197,13 +242,85 @@ public class GitHubWorkerUpdateImporterTests : IDisposable
     }
 
     [Fact]
-    public async Task ImportAsync_signs_the_package_with_a_test_certificate_and_rehashes_the_pin()
+    public async Task ImportClientPackagesAsync_signs_client_exes_before_the_installer_exe()
+    {
+        var payload = "binary"u8.ToArray();
+        var worker = LayoutZip(workerPackage: true, payload);
+        var packager = LayoutZip(workerPackage: false, payload);
+        var signer = new RecordingSigner();
+        var store = new MemoryPinStore();
+        var importer = CreateImporter(
+            new GitHubHandler(worker, packager, Checksums(worker, packager)),
+            store,
+            signer,
+            maxPackageBytes: 8 * 1024 * 1024);
+
+        await importer.ImportClientPackagesAsync(
+            new GitHubWorkerUpdateImportRequest("1.2.3"),
+            version => $"https://license.contoso.local/api/updates/worker/package/{version}",
+            version => $"https://license.contoso.local/api/updates/installer/package/{version}",
+            CancellationToken.None);
+
+        Assert.Equal(1, signer.Calls);
+        Assert.Equal(
+            [
+                "worker/SwLicenseWatcher.Agent.Worker.exe",
+                "packager/agent-worker/win-x64/SwLicenseWatcher.Agent.Worker.exe",
+                "worker/watchdog-update/SwLicenseWatcher.Agent.Watchdog.exe",
+                "packager/agent-watchdog/win-x64/SwLicenseWatcher.Agent.Watchdog.exe",
+                "worker/toast/SwLicenseWatcher.Agent.Toast.exe",
+                "packager/agent-worker/win-x64/toast/SwLicenseWatcher.Agent.Toast.exe",
+                "worker/nested/extra.dll",
+                "packager/extra-installer.dll",
+                "packager/SwLicenseWatcher-Setup.exe",
+                "packager/setup-ui/SwLicenseWatcher.Setup.exe",
+                "packager/Packager.exe"
+            ],
+            signer.Files.Select(SignPath).ToArray());
+        Assert.True(store.Pin?.RequireAuthenticode);
+        Assert.True(store.PinFor(InstallerDeploymentPin.TargetName)?.RequireAuthenticode);
+    }
+
+    [Fact]
+    public async Task ImportClientPackagesAsync_leaves_both_pins_when_installer_signing_fails()
+    {
+        var payload = "binary"u8.ToArray();
+        var worker = LayoutZip(workerPackage: true, payload);
+        var packager = LayoutZip(workerPackage: false, payload);
+        var signer = new RecordingSigner { FailOnFileName = "Packager.exe" };
+        var store = new MemoryPinStore();
+        var unsigned = new RecordingUnsignedPackageNotifier();
+        var importer = CreateImporter(
+            new GitHubHandler(worker, packager, Checksums(worker, packager)),
+            store,
+            signer,
+            maxPackageBytes: 8 * 1024 * 1024,
+            unsignedPackages: unsigned);
+
+        var ex = await Assert.ThrowsAsync<GitHubReleaseImportException>(() => importer.ImportClientPackagesAsync(
+            new GitHubWorkerUpdateImportRequest("1.2.3"),
+            version => $"https://license.contoso.local/api/updates/worker/package/{version}",
+            version => $"https://license.contoso.local/api/updates/installer/package/{version}",
+            CancellationToken.None));
+
+        Assert.Contains("Packager.exe", ex.Message, StringComparison.Ordinal);
+        Assert.Equal("0.0.1", store.Pin?.Version);
+        Assert.Null(store.PinFor(InstallerDeploymentPin.TargetName));
+        Assert.Equal([("client", "1.2.3")], unsigned.Calls);
+        Assert.False(File.Exists(WorkerCache()));
+        Assert.False(File.Exists(PackagerCache()));
+        Assert.DoesNotContain(signer.Files, path => path.EndsWith("Packager.exe", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task ImportClientPackagesAsync_signs_with_a_test_certificate_and_rehashes_both_pins()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "signtool signs Windows PE files.");
         var signTool = TestCodeSigning.FindSignTool();
         Assert.SkipUnless(signTool is not null, "signtool.exe was not found under the Windows SDK.");
-        var zip = TestCodeSigning.ZipAssembly("sample.dll");
-        var githubSha = Convert.ToHexString(SHA256.HashData(zip)).ToLowerInvariant();
+        var payload = File.ReadAllBytes(typeof(TestCodeSigning).Assembly.Location);
+        var worker = LayoutZip(workerPackage: true, payload);
+        var packager = LayoutZip(workerPackage: false, payload);
         var password = "test-password";
         Directory.CreateDirectory(_root);
         var pfx = TestCodeSigning.WritePfx(_root, password);
@@ -211,67 +328,62 @@ public class GitHubWorkerUpdateImporterTests : IDisposable
         var store = new MemoryPinStore();
         var unsigned = new RecordingUnsignedPackageNotifier();
         var importer = CreateImporter(
-            new GitHubHandler(zip, $"{githubSha}  SwLicenseWatcher.Agent.Worker-1.2.3.zip\n"),
+            new GitHubHandler(worker, packager, Checksums(worker, packager)),
             store,
             signer,
-            maxPackageBytes: 64 * 1024 * 1024,
+            maxPackageBytes: 256 * 1024 * 1024,
             unsignedPackages: unsigned);
 
-        var imported = await importer.ImportAsync(
+        var imported = await importer.ImportClientPackagesAsync(
             new GitHubWorkerUpdateImportRequest("1.2.3"),
             version => $"https://license.contoso.local/api/updates/worker/package/{version}",
+            version => $"https://license.contoso.local/api/updates/installer/package/{version}",
             CancellationToken.None);
 
-        Assert.NotEqual(githubSha, imported.Sha256);
+        Assert.NotEqual(Sha(worker), imported.Worker.Sha256);
+        Assert.NotEqual(Sha(packager), imported.Installer.Sha256);
         Assert.True(store.Pin?.RequireAuthenticode);
-        var cached = Path.Combine(_root, "SwLicenseWatcher.Agent.Worker-1.2.3.zip");
-        await using (var cachedStream = File.OpenRead(cached))
-        {
-            var cachedSha = Convert.ToHexString(await SHA256.HashDataAsync(cachedStream, TestContext.Current.CancellationToken)).ToLowerInvariant();
-            Assert.Equal(imported.Sha256, cachedSha);
-        }
-        var signedDll = Path.Combine(_root, "signed-sample.dll");
-        using (var archive = System.IO.Compression.ZipFile.OpenRead(cached))
-        {
-            var entry = Assert.Single(archive.Entries);
-            using var input = entry.Open();
-            using var output = File.Create(signedDll);
-            input.CopyTo(output);
-        }
-
-        Assert.True(SignedFileCertificate.HasCertificate(signedDll));
+        Assert.True(store.PinFor(InstallerDeploymentPin.TargetName)?.RequireAuthenticode);
+        Assert.Equal(imported.Worker.Sha256, Sha(await File.ReadAllBytesAsync(WorkerCache(), TestContext.Current.CancellationToken)));
+        Assert.Equal(imported.Installer.Sha256, Sha(await File.ReadAllBytesAsync(PackagerCache(), TestContext.Current.CancellationToken)));
+        Assert.True(SignedFileCertificate.HasCertificate(ExtractEntry(WorkerCache(), "SwLicenseWatcher.Agent.Worker.exe")));
+        Assert.True(SignedFileCertificate.HasCertificate(ExtractEntry(PackagerCache(), "Packager.exe")));
         Assert.Empty(unsigned.Calls);
     }
 
     [Fact]
-    public async Task ImportAsync_leaves_the_pin_unchanged_when_signing_fails()
+    public async Task ImportClientPackagesAsync_leaves_the_pins_when_signtool_fails()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "signtool signs Windows PE files.");
         var signTool = TestCodeSigning.FindSignTool();
         Assert.SkipUnless(signTool is not null, "signtool.exe was not found under the Windows SDK.");
-        var zip = TestCodeSigning.ZipAssembly("sample.dll");
-        var githubSha = Convert.ToHexString(SHA256.HashData(zip)).ToLowerInvariant();
+        var payload = File.ReadAllBytes(typeof(TestCodeSigning).Assembly.Location);
+        var worker = LayoutZip(workerPackage: true, payload);
+        var packager = LayoutZip(workerPackage: false, payload);
         Directory.CreateDirectory(_root);
         var pfx = TestCodeSigning.WritePfx(_root, "test-password");
         var signer = new LocalCertificatePackageSigner(signTool!, pfx, "wrong-password");
         var store = new MemoryPinStore();
         var unsigned = new RecordingUnsignedPackageNotifier();
         var importer = CreateImporter(
-            new GitHubHandler(zip, $"{githubSha}  SwLicenseWatcher.Agent.Worker-1.2.3.zip\n"),
+            new GitHubHandler(worker, packager, Checksums(worker, packager)),
             store,
             signer,
-            maxPackageBytes: 64 * 1024 * 1024,
+            maxPackageBytes: 256 * 1024 * 1024,
             unsignedPackages: unsigned);
 
-        var ex = await Assert.ThrowsAsync<GitHubReleaseImportException>(() => importer.ImportAsync(
+        var ex = await Assert.ThrowsAsync<GitHubReleaseImportException>(() => importer.ImportClientPackagesAsync(
             new GitHubWorkerUpdateImportRequest("1.2.3"),
             version => $"https://license.contoso.local/api/updates/worker/package/{version}",
+            version => $"https://license.contoso.local/api/updates/installer/package/{version}",
             CancellationToken.None));
 
         Assert.Contains("signtool", ex.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Equal("0.0.1", store.Pin?.Version);
+        Assert.Null(store.PinFor(InstallerDeploymentPin.TargetName));
         Assert.Equal([("client", "1.2.3")], unsigned.Calls);
-        Assert.False(File.Exists(Path.Combine(_root, "SwLicenseWatcher.Agent.Worker-1.2.3.zip")));
+        Assert.False(File.Exists(WorkerCache()));
+        Assert.False(File.Exists(PackagerCache()));
     }
 
     public void Dispose()
@@ -282,12 +394,80 @@ public class GitHubWorkerUpdateImporterTests : IDisposable
         }
     }
 
+    private string WorkerCache() => Path.Combine(_root, "SwLicenseWatcher.Agent.Worker-1.2.3.zip");
+
+    private string PackagerCache() => Path.Combine(_root, "SwLicenseWatcher.Packager-1.2.3.zip");
+
+    private static string Sha(byte[] bytes) =>
+        Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+
+    private static string Checksums(byte[] worker, byte[] packager) =>
+        $"{Sha(worker)}  SwLicenseWatcher.Agent.Worker-1.2.3.zip{Environment.NewLine}{Sha(packager)}  SwLicenseWatcher.Packager-1.2.3.zip{Environment.NewLine}";
+
+    private static int CountPath(string paths, string fragment) =>
+        paths.Split('\n').Count(line => line.Contains(fragment, StringComparison.OrdinalIgnoreCase));
+
+    private static string SignPath(string path)
+    {
+        var slash = path.Replace('\\', '/');
+        var worker = slash.LastIndexOf("/worker/", StringComparison.Ordinal);
+        var packager = slash.LastIndexOf("/packager/", StringComparison.Ordinal);
+        var start = worker >= 0 && (packager < 0 || worker > packager) ? worker : packager;
+        return start < 0 ? slash : slash[(start + 1)..];
+    }
+
+    private static byte[] LayoutZip(bool workerPackage, byte[] payload) =>
+        workerPackage
+            ? Zip(
+                ("SwLicenseWatcher.Agent.Worker.exe", payload),
+                ("watchdog-update/SwLicenseWatcher.Agent.Watchdog.exe", payload),
+                ("toast/SwLicenseWatcher.Agent.Toast.exe", payload),
+                ("nested/extra.dll", payload))
+            : Zip(
+                ("agent-worker/win-x64/SwLicenseWatcher.Agent.Worker.exe", payload),
+                ("agent-watchdog/win-x64/SwLicenseWatcher.Agent.Watchdog.exe", payload),
+                ("agent-worker/win-x64/toast/SwLicenseWatcher.Agent.Toast.exe", payload),
+                ("extra-installer.dll", payload),
+                ("SwLicenseWatcher-Setup.exe", payload),
+                ("setup-ui/SwLicenseWatcher.Setup.exe", payload),
+                ("Packager.exe", payload));
+
+    private static byte[] Zip(params (string Name, byte[] Content)[] entries)
+    {
+        using var stream = new MemoryStream();
+        using (var archive = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var (name, content) in entries)
+            {
+                var entry = archive.CreateEntry(name);
+                using var output = entry.Open();
+                output.Write(content);
+            }
+        }
+
+        return stream.ToArray();
+    }
+
+    private string ExtractEntry(string zipPath, string entryName)
+    {
+        using var archive = System.IO.Compression.ZipFile.OpenRead(zipPath);
+        var entry = archive.Entries.Single(item => string.Equals(item.FullName, entryName, StringComparison.OrdinalIgnoreCase) ||
+            item.FullName.EndsWith("/" + entryName, StringComparison.OrdinalIgnoreCase));
+        var destination = Path.Combine(_root, "signed-" + entryName);
+        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+        using var input = entry.Open();
+        using var output = File.Create(destination);
+        input.CopyTo(output);
+        return destination;
+    }
+
     private GitHubWorkerUpdateImporter CreateImporter(
         HttpMessageHandler handler,
         IWorkerUpdatePinStore pins,
         IUpdatePackageSigner? signer = null,
         long maxPackageBytes = 1024 * 1024,
-        RecordingUnsignedPackageNotifier? unsignedPackages = null)
+        RecordingUnsignedPackageNotifier? unsignedPackages = null,
+        string connectionString = "Server=.;")
     {
         var githubOptions = Options.Create(new GitHubUpdateOptions
         {
@@ -298,7 +478,7 @@ public class GitHubWorkerUpdateImporterTests : IDisposable
         });
         var http = new HttpClient(handler) { BaseAddress = new Uri("https://api.github.com/") };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("SwLicenseWatcher.Api.Tests");
-        var storage = Options.Create(new SqlServerStorageOptions { ConnectionString = "Server=.;" });
+        var storage = Options.Create(new SqlServerStorageOptions { ConnectionString = connectionString });
         var pinService = new WorkerUpdatePinService(
             pins,
             Options.Create(new UpdateManifestOptions
@@ -323,7 +503,44 @@ public class GitHubWorkerUpdateImporterTests : IDisposable
             NullLogger<GitHubWorkerUpdateImporter>.Instance);
     }
 
-    private sealed class GitHubHandler(byte[] zip, string sums) : HttpMessageHandler
+    private sealed class RecordingSigner : IUpdatePackageSigner
+    {
+        public bool SignClientPackages { get; init; } = true;
+
+        public bool SignServerPackages => false;
+
+        public bool ShouldSignClient { get; init; } = true;
+
+        public bool ShouldSignServer => false;
+
+        public List<string> Files { get; } = [];
+
+        public int Calls { get; private set; }
+
+        public string? FailOnFileName { get; init; }
+
+        public Task SignBinariesAsync(string directory, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task SignFilesAsync(IReadOnlyList<string> files, CancellationToken cancellationToken)
+        {
+            Calls++;
+            foreach (var file in files)
+            {
+                if (FailOnFileName is not null &&
+                    string.Equals(Path.GetFileName(file), FailOnFileName, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new UpdatePackageSignException($"signing failed for {FailOnFileName}");
+                }
+
+                Files.Add(file);
+            }
+
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class GitHubHandler(byte[] workerZip, byte[] packagerZip, string sums, bool includePackager = true) : HttpMessageHandler
     {
         public string Paths { get; private set; } = "";
 
@@ -331,6 +548,7 @@ public class GitHubWorkerUpdateImporterTests : IDisposable
         {
             var path = request.RequestUri?.AbsolutePath ?? "";
             Paths += path + "\n";
+            var name = Path.GetFileName(path);
             if (path.Contains("/releases/tags/", StringComparison.Ordinal) ||
                 path.EndsWith("/releases/latest", StringComparison.Ordinal))
             {
@@ -342,12 +560,17 @@ public class GitHubWorkerUpdateImporterTests : IDisposable
                 return Json(ReleaseJson, array: true);
             }
 
-            if (path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(name, "SwLicenseWatcher.Agent.Worker-1.2.3.zip", StringComparison.OrdinalIgnoreCase))
             {
-                return Bytes(zip);
+                return Bytes(workerZip);
             }
 
-            if (path.EndsWith("SHA256SUMS.txt", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(name, "SwLicenseWatcher.Packager-1.2.3.zip", StringComparison.OrdinalIgnoreCase))
+            {
+                return Bytes(packagerZip);
+            }
+
+            if (string.Equals(name, "SHA256SUMS.txt", StringComparison.OrdinalIgnoreCase))
             {
                 return Bytes(Encoding.UTF8.GetBytes(sums));
             }
@@ -355,7 +578,9 @@ public class GitHubWorkerUpdateImporterTests : IDisposable
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
         }
 
-        private const string ReleaseJson = """
+        private string ReleaseJson => includePackager ? ReleaseWithBothPackages : ReleaseWithoutPackager;
+
+        private const string ReleaseWithBothPackages = """
             {
               "tag_name": "1.2.3",
               "published_at": "2026-01-01T00:00:00Z",
@@ -371,6 +596,27 @@ public class GitHubWorkerUpdateImporterTests : IDisposable
                   "url": "https://api.github.com/repos/org/repo/releases/assets/3",
                   "browser_download_url": "https://github.com/org/repo/releases/download/1.2.3/SwLicenseWatcher.Packager-1.2.3.zip",
                   "size": 16
+                },
+                {
+                  "name": "SHA256SUMS.txt",
+                  "url": "https://api.github.com/repos/org/repo/releases/assets/2",
+                  "browser_download_url": "https://github.com/org/repo/releases/download/1.2.3/SHA256SUMS.txt",
+                  "size": 80
+                }
+              ]
+            }
+            """;
+
+        private const string ReleaseWithoutPackager = """
+            {
+              "tag_name": "1.2.3",
+              "published_at": "2026-01-01T00:00:00Z",
+              "assets": [
+                {
+                  "name": "SwLicenseWatcher.Agent.Worker-1.2.3.zip",
+                  "url": "https://api.github.com/repos/org/repo/releases/assets/1",
+                  "browser_download_url": "https://github.com/org/repo/releases/download/1.2.3/SwLicenseWatcher.Agent.Worker-1.2.3.zip",
+                  "size": 14
                 },
                 {
                   "name": "SHA256SUMS.txt",
@@ -443,4 +689,54 @@ internal sealed class StubHostEnvironment(string contentRoot) : IHostEnvironment
     public string ApplicationName { get; set; } = "tests";
     public string ContentRootPath { get; set; } = contentRoot;
     public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
+}
+
+public class ClientPackageSignOrderTests
+{
+    [Fact]
+    public void Build_rejects_a_missing_or_duplicate_expected_executable()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "slw-order-" + Guid.NewGuid().ToString("N"));
+        var worker = Path.Combine(root, "worker");
+        var packager = Path.Combine(root, "packager");
+        try
+        {
+            WriteLayout(worker, packager);
+            File.Delete(Path.Combine(worker, "toast", "SwLicenseWatcher.Agent.Toast.exe"));
+            var missing = Assert.Throws<UpdatePackageSignException>(() => ClientPackageSignOrder.Build(worker, packager));
+            Assert.Contains("does not contain SwLicenseWatcher.Agent.Toast.exe", missing.Message, StringComparison.Ordinal);
+
+            Write(worker, "toast/SwLicenseWatcher.Agent.Toast.exe");
+            Write(worker, "other/SwLicenseWatcher.Agent.Worker.exe");
+            var duplicate = Assert.Throws<UpdatePackageSignException>(() => ClientPackageSignOrder.Build(worker, packager));
+            Assert.Contains("more than one SwLicenseWatcher.Agent.Worker.exe", duplicate.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, true);
+            }
+        }
+    }
+
+    private static void WriteLayout(string worker, string packager)
+    {
+        Write(worker, "SwLicenseWatcher.Agent.Worker.exe");
+        Write(worker, "watchdog-update/SwLicenseWatcher.Agent.Watchdog.exe");
+        Write(worker, "toast/SwLicenseWatcher.Agent.Toast.exe");
+        Write(packager, "agent-worker/win-x64/SwLicenseWatcher.Agent.Worker.exe");
+        Write(packager, "agent-watchdog/win-x64/SwLicenseWatcher.Agent.Watchdog.exe");
+        Write(packager, "agent-worker/win-x64/toast/SwLicenseWatcher.Agent.Toast.exe");
+        Write(packager, "SwLicenseWatcher-Setup.exe");
+        Write(packager, "setup-ui/SwLicenseWatcher.Setup.exe");
+        Write(packager, "Packager.exe");
+    }
+
+    private static void Write(string root, string relative)
+    {
+        var path = Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, [1]);
+    }
 }

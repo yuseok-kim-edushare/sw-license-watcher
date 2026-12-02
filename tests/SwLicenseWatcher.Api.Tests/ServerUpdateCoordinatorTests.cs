@@ -324,6 +324,9 @@ public class ServerUpdateCoordinatorTests : IDisposable
 
         public Task SignBinariesAsync(string directory, CancellationToken cancellationToken) =>
             Task.FromException(new UpdatePackageSignException("Signing was not supposed to run."));
+
+        public Task SignFilesAsync(IReadOnlyList<string> files, CancellationToken cancellationToken) =>
+            Task.FromException(new UpdatePackageSignException("Signing was not supposed to run."));
     }
 
     private sealed class FailingServerSigner : IUpdatePackageSigner
@@ -337,6 +340,9 @@ public class ServerUpdateCoordinatorTests : IDisposable
         public bool ShouldSignServer => true;
 
         public Task SignBinariesAsync(string directory, CancellationToken cancellationToken) =>
+            Task.FromException(new UpdatePackageSignException("Simulated server signing failure."));
+
+        public Task SignFilesAsync(IReadOnlyList<string> files, CancellationToken cancellationToken) =>
             Task.FromException(new UpdatePackageSignException("Simulated server signing failure."));
     }
 

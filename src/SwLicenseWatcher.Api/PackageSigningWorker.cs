@@ -7,6 +7,8 @@ namespace SwLicenseWatcher.Api;
 internal interface IPackageFileSigner
 {
     Task SignBinariesAsync(string directory, CancellationToken cancellationToken);
+
+    Task SignFilesAsync(IReadOnlyList<string> files, CancellationToken cancellationToken);
 }
 
 internal sealed class PackageSigningWorker(
@@ -28,9 +30,14 @@ internal sealed class PackageSigningWorker(
 
     public bool ShouldSignServer => options.Value.ShouldSignServer;
 
-    public async Task SignBinariesAsync(string directory, CancellationToken cancellationToken)
+    public Task SignBinariesAsync(string directory, CancellationToken cancellationToken) =>
+        EnqueueAsync(new SignWork(directory, files: null, cancellationToken), cancellationToken);
+
+    public Task SignFilesAsync(IReadOnlyList<string> files, CancellationToken cancellationToken) =>
+        EnqueueAsync(new SignWork(directory: null, files, cancellationToken), cancellationToken);
+
+    private async Task EnqueueAsync(SignWork work, CancellationToken cancellationToken)
     {
-        var work = new SignWork(directory, cancellationToken);
         await _channel.Writer.WriteAsync(work, cancellationToken);
         await work.Completion.Task.WaitAsync(cancellationToken);
     }
@@ -41,7 +48,15 @@ internal sealed class PackageSigningWorker(
         {
             try
             {
-                await signer.SignBinariesAsync(work.Directory, work.Cancellation);
+                if (work.Files is not null)
+                {
+                    await signer.SignFilesAsync(work.Files, work.Cancellation);
+                }
+                else
+                {
+                    await signer.SignBinariesAsync(work.Directory!, work.Cancellation);
+                }
+
                 work.Completion.TrySetResult();
             }
             catch (Exception ex)
@@ -52,9 +67,11 @@ internal sealed class PackageSigningWorker(
         }
     }
 
-    private sealed class SignWork(string directory, CancellationToken cancellation)
+    private sealed class SignWork(string? directory, IReadOnlyList<string>? files, CancellationToken cancellation)
     {
-        public string Directory { get; } = directory;
+        public string? Directory { get; } = directory;
+
+        public IReadOnlyList<string>? Files { get; } = files;
 
         public CancellationToken Cancellation { get; } = cancellation;
 

@@ -10,6 +10,7 @@ namespace SwLicenseWatcher.Core;
 [JsonSerializable(typeof(UpdateManifest))]
 [JsonSerializable(typeof(GitHubWorkerUpdateImportRequest))]
 [JsonSerializable(typeof(GitHubWorkerUpdateImportResponse))]
+[JsonSerializable(typeof(GitHubClientPackagesImportResponse))]
 [JsonSerializable(typeof(GitHubWorkerReleaseSummary))]
 [JsonSerializable(typeof(GitHubUpdateSourceResponse))]
 [JsonSerializable(typeof(IReadOnlyList<GitHubWorkerReleaseSummary>))]

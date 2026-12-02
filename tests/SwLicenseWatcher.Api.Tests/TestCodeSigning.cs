@@ -105,10 +105,41 @@ public class PackageSigningWorkerTests
     {
         public string? Directory { get; private set; }
 
+        public IReadOnlyList<string>? Files { get; private set; }
+
         public Task SignBinariesAsync(string directory, CancellationToken cancellationToken)
         {
             Directory = directory;
             return Task.CompletedTask;
+        }
+
+        public Task SignFilesAsync(IReadOnlyList<string> files, CancellationToken cancellationToken)
+        {
+            Files = files;
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task Sign_file_list_runs_on_the_background_loop_in_order()
+    {
+        var inner = new RecordingFileSigner();
+        var worker = new PackageSigningWorker(
+            Microsoft.Extensions.Options.Options.Create(new SwLicenseWatcher.Core.ArtifactSigningOptions()),
+            inner,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<PackageSigningWorker>.Instance);
+        using var stop = new CancellationTokenSource();
+        await worker.StartAsync(stop.Token);
+        try
+        {
+            string[] files = ["client.exe", "setup.exe"];
+            await worker.SignFilesAsync(files, CancellationToken.None);
+            Assert.Equal(files, inner.Files);
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            await worker.StopAsync(CancellationToken.None);
         }
     }
 }

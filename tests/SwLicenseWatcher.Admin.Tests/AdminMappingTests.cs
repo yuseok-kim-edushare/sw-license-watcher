@@ -132,15 +132,17 @@ public class AdminMappingTests
     }
 
     [Fact]
-    public void Installer_import_stays_available_for_the_latest_release_and_blocks_a_release_without_the_packager_zip()
+    public void Release_import_requires_both_packages_and_stays_available_for_the_latest_release()
     {
         var ready = new GitHubWorkerReleaseSummary("1.2.3", null, true, true, false, true);
-        var missing = new GitHubWorkerReleaseSummary("1.2.4", null, true, true, false, false);
+        var missingPackager = new GitHubWorkerReleaseSummary("1.2.4", null, true, true, false, false);
+        var missingWorker = new GitHubWorkerReleaseSummary("1.2.5", null, false, true, false, true);
 
-        Assert.True(SwLicenseWatcher.Admin.Components.UpdatesTab.CanImportInstallerRelease(false, "", [ready]));
-        Assert.True(SwLicenseWatcher.Admin.Components.UpdatesTab.CanImportInstallerRelease(false, "1.2.3", [ready, missing]));
-        Assert.False(SwLicenseWatcher.Admin.Components.UpdatesTab.CanImportInstallerRelease(false, "1.2.4", [ready, missing]));
-        Assert.False(SwLicenseWatcher.Admin.Components.UpdatesTab.CanImportInstallerRelease(true, "", [ready]));
+        Assert.True(SwLicenseWatcher.Admin.Components.UpdatesTab.CanImportRelease(false, "", [ready]));
+        Assert.True(SwLicenseWatcher.Admin.Components.UpdatesTab.CanImportRelease(false, "1.2.3", [ready, missingPackager, missingWorker]));
+        Assert.False(SwLicenseWatcher.Admin.Components.UpdatesTab.CanImportRelease(false, "1.2.4", [ready, missingPackager, missingWorker]));
+        Assert.False(SwLicenseWatcher.Admin.Components.UpdatesTab.CanImportRelease(false, "1.2.5", [ready, missingPackager, missingWorker]));
+        Assert.False(SwLicenseWatcher.Admin.Components.UpdatesTab.CanImportRelease(true, "", [ready]));
     }
 
     [Fact]

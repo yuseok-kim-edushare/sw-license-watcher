@@ -182,6 +182,10 @@ public sealed record GitHubWorkerUpdateImportResponse(
     bool Pinned,
     bool ServedByApi);
 
+public sealed record GitHubClientPackagesImportResponse(
+    GitHubWorkerUpdateImportResponse Worker,
+    GitHubWorkerUpdateImportResponse Installer);
+
 public sealed record GitHubWorkerReleaseSummary(
     string Version,
     DateTimeOffset? PublishedAtUtc,

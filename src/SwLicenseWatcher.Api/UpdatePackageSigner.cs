@@ -20,6 +20,8 @@ internal interface IUpdatePackageSigner
     bool ShouldSignServer { get; }
 
     Task SignBinariesAsync(string directory, CancellationToken cancellationToken);
+
+    Task SignFilesAsync(IReadOnlyList<string> files, CancellationToken cancellationToken);
 }
 
 internal static class UpdateBinaryFiles
@@ -237,6 +239,9 @@ internal sealed class DisabledUpdatePackageSigner : IUpdatePackageSigner
 
     public Task SignBinariesAsync(string directory, CancellationToken cancellationToken) =>
         Task.FromException(new UpdatePackageSignException("Artifact Signing is not configured."));
+
+    public Task SignFilesAsync(IReadOnlyList<string> files, CancellationToken cancellationToken) =>
+        Task.FromException(new UpdatePackageSignException("Artifact Signing is not configured."));
 }
 
 internal sealed class ArtifactUpdatePackageSigner(
@@ -251,8 +256,16 @@ internal sealed class ArtifactUpdatePackageSigner(
 
     public bool ShouldSignServer => options.Value.ShouldSignServer;
 
-    public async Task SignBinariesAsync(string directory, CancellationToken cancellationToken)
+    public Task SignBinariesAsync(string directory, CancellationToken cancellationToken) =>
+        SignFilesAsync(UpdateBinaryFiles.Enumerate(directory), cancellationToken);
+
+    public async Task SignFilesAsync(IReadOnlyList<string> files, CancellationToken cancellationToken)
     {
+        if (files.Count == 0)
+        {
+            throw new UpdatePackageSignException("The package contains no EXE or DLL to sign.");
+        }
+
         var configured = options.Value;
         if (!configured.IsConfigured)
         {
@@ -275,7 +288,6 @@ internal sealed class ArtifactUpdatePackageSigner(
             throw new UpdatePackageSignException($"Azure.CodeSigning.Dlib.dll was not found at {configured.DlibPath}.");
         }
 
-        var files = UpdateBinaryFiles.Enumerate(directory);
         var metadataPath = Path.Combine(Path.GetTempPath(), "slw-signing-" + Guid.NewGuid().ToString("N") + ".json");
         try
         {
@@ -284,7 +296,7 @@ internal sealed class ArtifactUpdatePackageSigner(
                 ArtifactSigningMetadata.Format(endpoint.AbsoluteUri, configured.AccountName.Trim(), configured.CertificateProfileName.Trim()),
                 new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
                 cancellationToken);
-            logger.LogInformation("Signing {Count} binaries with Azure Artifact Signing.", files.Length);
+            logger.LogInformation("Signing {Count} binaries with Azure Artifact Signing.", files.Count);
             await SignToolRunner.SignAsync(
                 new SignToolRequest
                 {
@@ -323,14 +335,21 @@ internal sealed class LocalCertificatePackageSigner(
 
     public bool ShouldSignServer => signServer;
 
-    public async Task SignBinariesAsync(string directory, CancellationToken cancellationToken)
+    public Task SignBinariesAsync(string directory, CancellationToken cancellationToken) =>
+        SignFilesAsync(UpdateBinaryFiles.Enumerate(directory), cancellationToken);
+
+    public async Task SignFilesAsync(IReadOnlyList<string> files, CancellationToken cancellationToken)
     {
+        if (files.Count == 0)
+        {
+            throw new UpdatePackageSignException("The package contains no EXE or DLL to sign.");
+        }
+
         if (!OperatingSystem.IsWindows())
         {
             throw new UpdatePackageSignException("Code signing requires Windows.");
         }
 
-        var files = UpdateBinaryFiles.Enumerate(directory);
         await SignToolRunner.SignAsync(
             new SignToolRequest
             {

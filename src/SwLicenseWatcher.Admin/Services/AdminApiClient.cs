@@ -183,12 +183,12 @@ public sealed class AdminApiClient(HttpClient http, IJSRuntime js)
         CancellationToken cancellationToken = default) =>
         SendJsonAsync<UpdateManifest>(HttpMethod.Put, "/api/updates/installer/manifest", request, cancellationToken);
 
-    public Task<GitHubWorkerUpdateImportResponse> ImportGitHubInstallerUpdateAsync(
+    public Task<GitHubClientPackagesImportResponse> ImportGitHubClientPackagesAsync(
         GitHubWorkerUpdateImportRequest request,
         CancellationToken cancellationToken = default) =>
-        SendJsonAsync<GitHubWorkerUpdateImportResponse>(
+        SendJsonAsync<GitHubClientPackagesImportResponse>(
             HttpMethod.Post,
-            "/api/updates/installer/github",
+            "/api/updates/worker/github",
             request,
             cancellationToken);
 
@@ -217,10 +217,6 @@ public sealed class AdminApiClient(HttpClient http, IJSRuntime js)
         CancellationToken cancellationToken = default) =>
         SendJsonAsync<ServerUpdateApplyResponse>(HttpMethod.Post, "/api/updates/server/apply", request, cancellationToken);
 
-    public Task<GitHubWorkerUpdateImportResponse> ImportGitHubWorkerUpdateAsync(
-        GitHubWorkerUpdateImportRequest request,
-        CancellationToken cancellationToken = default) =>
-        SendJsonAsync<GitHubWorkerUpdateImportResponse>(HttpMethod.Post, "/api/updates/worker/github", request, cancellationToken);
 
     public Task DownloadCsvAsync(string path, string fileName, CancellationToken cancellationToken = default) =>
         DownloadFileAsync(path, fileName, cancellationToken);
