@@ -284,17 +284,93 @@ body:has(.overlay) {
   background: rgba(18, 24, 32, 0.45);
 }
 
-.overlay .drawer {
+.overlay .drawer-shell {
   position: absolute;
   top: 0;
   right: 0;
-  width: min(640px, 100%);
+  width: min(var(--drawer-width, 640px), 100%);
   height: 100%;
   background: var(--card);
   border-left: 1px solid var(--line);
   box-shadow: -12px 0 32px rgba(18, 24, 32, 0.2);
-  padding: 16px;
+}
+
+.overlay .drawer {
+  position: relative;
+  width: auto;
+  height: 100%;
+  background: var(--card);
+  padding: 16px 16px 16px 20px;
   overflow: auto;
+}
+
+button.drawer-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -6px;
+  z-index: 2;
+  width: 14px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+button.drawer-resize::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 6px;
+  width: 3px;
+  background: transparent;
+}
+
+button.drawer-resize::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 7px;
+  width: 4px;
+  height: 44px;
+  border-radius: 999px;
+  background: var(--muted);
+  transform: translateY(-50%);
+}
+
+button.drawer-resize:hover,
+button.drawer-resize:focus-visible,
+body.drawer-resizing button.drawer-resize {
+  border: 0;
+  color: inherit;
+  background: transparent;
+}
+
+button.drawer-resize:hover::before,
+button.drawer-resize:focus-visible::before,
+body.drawer-resizing button.drawer-resize::before {
+  background: var(--accent);
+}
+
+button.drawer-resize:hover::after,
+button.drawer-resize:focus-visible::after,
+body.drawer-resizing button.drawer-resize::after {
+  background: var(--accent);
+}
+
+button.drawer-resize:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+body.drawer-resizing,
+body.drawer-resizing * {
+  cursor: ew-resize;
+  user-select: none;
 }
 
 .drawer-head { justify-content: space-between; align-items: center; margin-bottom: 12px; }

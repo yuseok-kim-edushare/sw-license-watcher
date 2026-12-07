@@ -109,6 +109,8 @@ else
     {
         <div class="overlay">
             <button type="button" class="backdrop" aria-label="닫기" @onclick="() => _showNotices = false"></button>
+            <div class="drawer-shell">
+            <button type="button" class="drawer-resize" role="separator" aria-orientation="vertical" aria-label="패널 너비 조절" title="드래그하여 너비 조절. 두 번 클릭하면 기본 너비입니다."></button>
             <aside class="drawer">
                 <div class="drawer-head">
                     <h2>제3자 라이선스</h2>
@@ -116,6 +118,7 @@ else
                 </div>
                 <pre class="notices">@ThirdPartyNotices.Text</pre>
             </aside>
+            </div>
         </div>
     }
 }
