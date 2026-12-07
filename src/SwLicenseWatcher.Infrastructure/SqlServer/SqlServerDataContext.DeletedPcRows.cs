@@ -180,11 +180,13 @@ public sealed partial class RelationalDataContext
         var uninstall = options.UninstallRequestTable;
         var message = options.UserMessageTable;
         var stale = options.StaleHeartbeatNotificationTable;
+        var removal = options.SoftwareRemovalTable;
         yield return (software.TableName, software.PcForeignKeyColumn);
         yield return (violation.TableName, violation.PcForeignKeyColumn);
         yield return (license.TableName, license.PcForeignKeyColumn);
         yield return (uninstall.TableName, uninstall.PcForeignKeyColumn);
         yield return (message.TableName, message.PcForeignKeyColumn);
+        yield return (removal.TableName, removal.PcForeignKeyColumn);
         yield return (stale.TableName, stale.PcForeignKeyColumn);
     }
 }

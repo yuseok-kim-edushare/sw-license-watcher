@@ -8,13 +8,15 @@ internal static class ClientPackageSignOrder
 
     internal const string ToastExe = "SwLicenseWatcher.Agent.Toast.exe";
 
+    internal const string SoftwareRemovalExe = "SwLicenseWatcher.Agent.SoftwareRemoval.exe";
+
     internal const string SetupLauncherExe = "SwLicenseWatcher-Setup.exe";
 
     internal const string SetupUiExe = "SwLicenseWatcher.Setup.exe";
 
     internal const string PackagerExe = "Packager.exe";
 
-    private static readonly string[] ClientExeNames = [WorkerExe, WatchdogExe, ToastExe];
+    private static readonly string[] ClientExeNames = [WorkerExe, WatchdogExe, ToastExe, SoftwareRemovalExe];
 
     private static readonly string[] InstallerExeNames = [SetupLauncherExe, SetupUiExe, PackagerExe];
 

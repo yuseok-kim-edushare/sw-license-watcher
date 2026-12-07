@@ -353,6 +353,8 @@ public sealed class SqlServerStorageOptions
     public WorkerUpdatePinTableOptions WorkerUpdatePinTable { get; set; } = new();
 
     public UserMessageTableOptions UserMessageTable { get; set; } = new();
+
+    public SoftwareRemovalTableOptions SoftwareRemovalTable { get; set; } = new();
 }
 
 public sealed class PcTableOptions
@@ -424,6 +426,12 @@ public sealed class InstalledSoftwareTableOptions
     public string CollectedAtUtcColumn { get; set; } = "collected_at_utc";
 
     public string InstalledAtUtcColumn { get; set; } = "installed_at_utc";
+
+    public string ProductKeyColumn { get; set; } = "product_key";
+
+    public string RegistryViewColumn { get; set; } = "registry_view";
+
+    public string RemovalModeColumn { get; set; } = "removal_mode";
 }
 
 public sealed class SoftwarePolicyTableOptions
@@ -555,6 +563,41 @@ public sealed class UserMessageTableOptions
     public string CreatedAtUtcColumn { get; set; } = "created_at_utc";
 
     public string ConsumedAtUtcColumn { get; set; } = "consumed_at_utc";
+}
+
+public sealed class SoftwareRemovalTableOptions
+{
+    public string TableName { get; set; } = "pc_software_removal";
+
+    public string PrimaryKeyColumn { get; set; } = "software_removal_id";
+
+    public string PcForeignKeyColumn { get; set; } = "pc_id";
+
+    public string StatusColumn { get; set; } = "status";
+
+    public string ProductKeyColumn { get; set; } = "product_key";
+
+    public string RegistryViewColumn { get; set; } = "registry_view";
+
+    public string DiscoveryScopeColumn { get; set; } = "discovery_scope";
+
+    public string DisplayNameColumn { get; set; } = "display_name";
+
+    public string DisplayVersionColumn { get; set; } = "display_version";
+
+    public string PublisherColumn { get; set; } = "publisher";
+
+    public string RemovalModeColumn { get; set; } = "removal_mode";
+
+    public string RequestedAtUtcColumn { get; set; } = "requested_at_utc";
+
+    public string ExpiresAtUtcColumn { get; set; } = "expires_at_utc";
+
+    public string ConsumedAtUtcColumn { get; set; } = "consumed_at_utc";
+
+    public string CompletedAtUtcColumn { get; set; } = "completed_at_utc";
+
+    public string ResultMessageColumn { get; set; } = "result_message";
 }
 
 public static class UserMessageGrant

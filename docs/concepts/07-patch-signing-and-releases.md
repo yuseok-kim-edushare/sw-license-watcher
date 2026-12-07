@@ -55,7 +55,7 @@ Watchdog가 보는 manifest는 DB의 Worker 핀입니다. 관리자는 `PUT /api
 
 `GitHubWorkerUpdateImporter`가 핀을 저장할 때 `RequireAuthenticode`는 서명기가 클라이언트 패키지를 서명하는 경우에만 true입니다 (`ShouldSignClient`). `SignClientPackages`가 꺼져 있거나 서명 구성이 없으면 false로 저장되고, Watchdog는 SHA-256과 HTTPS만 봅니다. 서명이 필요하면 서명 구성을 켠 뒤 가져오거나, 핀을 저장한 다음 요구 플래그를 켭니다. `UpdatePin`이 false면 두 ZIP은 캐시하고 Worker 핀과 설치 관리자 핀은 모두 건너뜁니다.
 
-`Signing:Artifact`가 클라이언트 서명을 수행하면, 두 ZIP을 받은 뒤 한 서명 작업에서 파일을 하나씩 서명합니다. 순서는 두 ZIP의 `SwLicenseWatcher.Agent.Worker.exe`, 두 ZIP의 `SwLicenseWatcher.Agent.Watchdog.exe`, 두 ZIP의 `SwLicenseWatcher.Agent.Toast.exe`, 남은 EXE/DLL, 그 다음 `SwLicenseWatcher-Setup.exe`, `SwLicenseWatcher.Setup.exe`, `Packager.exe`입니다. 서명이 끝나면 두 ZIP을 다시 만들고 두 핀의 해시를 다시 계산하며 `RequireAuthenticode`를 true로 둡니다. 서명 실패이고 `SignClientPackages`가 켜져 있으면 `UnsignedPackage` 알림을 릴리스당 한 번 큐에 넣습니다. 플래그가 꺼져 있으면 서명하지 않고 그 알림을 만들지 않습니다.
+`Signing:Artifact`가 클라이언트 서명을 수행하면, 두 ZIP을 받은 뒤 한 서명 작업에서 파일을 하나씩 서명합니다. 순서는 두 ZIP의 `SwLicenseWatcher.Agent.Worker.exe`, 두 ZIP의 `SwLicenseWatcher.Agent.Watchdog.exe`, 두 ZIP의 `SwLicenseWatcher.Agent.Toast.exe`, 두 ZIP의 `SwLicenseWatcher.Agent.SoftwareRemoval.exe`, 남은 EXE/DLL, 그 다음 `SwLicenseWatcher-Setup.exe`, `SwLicenseWatcher.Setup.exe`, `Packager.exe`입니다. 서명이 끝나면 두 ZIP을 다시 만들고 두 핀의 해시를 다시 계산하며 `RequireAuthenticode`를 true로 둡니다. 서명 실패이고 `SignClientPackages`가 켜져 있으면 `UnsignedPackage` 알림을 릴리스당 한 번 큐에 넣습니다. 플래그가 꺼져 있으면 서명하지 않고 그 알림을 만들지 않습니다.
 
 GitHub 자산 URL은 응답의 절대 주소입니다. 호스트 허용 목록은 없습니다. 가져오기 클라이언트의 기본 헤더에 PAT가 있을 수 있으므로, 응답이 GitHub가 아닌 주소를 주면 API 서버가 그 주소로 PAT를 달고 GET합니다. 가져오기 권한은 관리자입니다.
 

@@ -15,6 +15,7 @@ internal static class ApiEndpoints
         app.MapPolicyCrudEndpoints();
         app.MapUninstallRequests();
         app.MapUserMessageEndpoints();
+        app.MapSoftwareRemovalEndpoints();
         app.MapUpgradeAuthorizations();
         return app;
     }

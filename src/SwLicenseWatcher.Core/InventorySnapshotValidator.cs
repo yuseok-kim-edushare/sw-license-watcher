@@ -43,7 +43,11 @@ public static class InventorySnapshotValidator
             if (entry is null ||
                 string.IsNullOrWhiteSpace(entry.Name) ||
                 string.IsNullOrWhiteSpace(entry.DiscoveryScope) ||
-                string.IsNullOrWhiteSpace(entry.DiscoverySource))
+                string.IsNullOrWhiteSpace(entry.DiscoverySource) ||
+                entry.ProductKey is { Length: > SoftwareRemovalGrant.MaxProductKeyLength } ||
+                (entry.RegistryView is not null && !SoftwareRemovalViews.IsKnown(entry.RegistryView)) ||
+                (entry.RemovalMode is not null && !SoftwareRemovalModes.IsKnown(entry.RemovalMode)) ||
+                (entry.RemovalMode is not null && string.IsNullOrWhiteSpace(entry.ProductKey)))
             {
                 error = "The snapshot contains an invalid installed software entry.";
                 return false;

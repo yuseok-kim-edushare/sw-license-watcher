@@ -36,7 +36,9 @@ public sealed record SnapshotAcceptedResponse(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     AgentUninstallCommand? UninstallCommand = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    AgentUserMessageCommand? UserMessageCommand = null);
+    AgentUserMessageCommand? UserMessageCommand = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    AgentSoftwareRemovalCommand? SoftwareRemovalCommand = null);
 
 public sealed record AgentHeartbeatAcceptedResponse(
     string DeviceCode,
@@ -52,7 +54,9 @@ public sealed record AgentHeartbeatAcceptedResponse(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     AgentUninstallCommand? UninstallCommand = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    AgentUserMessageCommand? UserMessageCommand = null);
+    AgentUserMessageCommand? UserMessageCommand = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    AgentSoftwareRemovalCommand? SoftwareRemovalCommand = null);
 
 public sealed record SchemaStatusResponse(
     bool ApplyOnStartup,

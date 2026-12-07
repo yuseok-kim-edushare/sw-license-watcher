@@ -1,3 +1,4 @@
+using SwLicenseWatcher.Application;
 using SwLicenseWatcher.Core;
 using SwLicenseWatcher.Infrastructure.Relational;
 
@@ -418,6 +419,54 @@ public abstract class RelationalInventoryTests
     }
 
     [Fact]
+    public async Task Software_removal_rejects_a_mismatch_keeps_one_active_request_and_expires()
+    {
+        EnsureAvailable();
+        var token = TestContext.Current.CancellationToken;
+        var deviceCode = Unique("PC");
+        var name = Unique("Widget");
+        var blocked = Removable(name, SoftwareRemovalModes.None);
+        await Context.SaveSnapshotAsync(Snapshot(deviceCode, DateTimeOffset.UtcNow, blocked), token);
+        var blockedRequest = new SoftwareRemovalCreateRequest(blocked.ProductKey!, blocked.RegistryView!, blocked.DiscoveryScope, blocked.Name);
+        Assert.Equal(
+            SoftwareRemovalCreateOutcome.SoftwareMissing,
+            (await Context.CreateSoftwareRemovalAsync(deviceCode, blockedRequest, token)).Outcome);
+        Assert.Equal(
+            SoftwareRemovalCreateOutcome.DeviceMissing,
+            (await Context.CreateSoftwareRemovalAsync(Unique("missing"), blockedRequest, token)).Outcome);
+
+        var installed = Removable(name, SoftwareRemovalModes.Visible);
+        await Context.SaveSnapshotAsync(Snapshot(deviceCode, DateTimeOffset.UtcNow.AddMinutes(1), installed), token);
+        var request = new SoftwareRemovalCreateRequest(installed.ProductKey!, installed.RegistryView!, installed.DiscoveryScope, installed.Name);
+        var mismatch = request with { ProductKey = "other-key" };
+        Assert.Equal(
+            SoftwareRemovalCreateOutcome.SoftwareMissing,
+            (await Context.CreateSoftwareRemovalAsync(deviceCode, mismatch, token)).Outcome);
+
+        var created = await Context.CreateSoftwareRemovalAsync(deviceCode, request, token);
+        Assert.Equal(SoftwareRemovalCreateOutcome.Created, created.Outcome);
+        Assert.Equal(
+            SoftwareRemovalCreateOutcome.Conflict,
+            (await Context.CreateSoftwareRemovalAsync(deviceCode, request, token)).Outcome);
+        Assert.True(await Context.CancelSoftwareRemovalAsync(created.Enqueued!.Command.Id, deviceCode, token));
+
+        var again = await Context.CreateSoftwareRemovalAsync(deviceCode, request, token);
+        Assert.Equal(SoftwareRemovalCreateOutcome.Created, again.Outcome);
+        await Context.ExpireSoftwareRemovalsAsync(deviceCode, DateTimeOffset.UtcNow.AddDays(8), token);
+        var detail = await Context.GetDeviceAsync(deviceCode, classification: null, token);
+        var expired = Assert.Single(detail!.SoftwareRemovals!, item => item.Id == again.Enqueued!.Command.Id);
+        Assert.Equal(SoftwareRemovalGrant.Expired, expired.Status);
+        var active = await Context.CreateSoftwareRemovalAsync(deviceCode, request, token);
+        Assert.Equal(SoftwareRemovalCreateOutcome.Created, active.Outcome);
+        Assert.True(await Context.ConsumeSoftwareRemovalAsync(active.Enqueued!.Command.Id, deviceCode, token));
+        await Context.ExpireSoftwareRemovalsAsync(deviceCode, DateTimeOffset.UtcNow.AddHours(1), token);
+        detail = await Context.GetDeviceAsync(deviceCode, classification: null, token);
+        var running = Assert.Single(detail!.SoftwareRemovals!, item => item.Id == active.Enqueued.Command.Id);
+        Assert.Equal(SoftwareRemovalGrant.Running, running.Status);
+        Assert.Null(running.ResultMessage);
+    }
+
+    [Fact]
     public async Task Same_asset_code_with_a_new_key_keeps_the_previous_installation()
     {
         EnsureAvailable();
@@ -707,6 +756,18 @@ public abstract class RelationalInventoryTests
 
     protected static InstalledSoftwareEntry Software(string name, string? version, DateTimeOffset? installedAtUtc = null) =>
         new(name, version, "Publisher", @"C:\Program Files\" + name, "HKLM Uninstall", "UninstallRegistry", InstalledAtUtc: installedAtUtc);
+
+    private static InstalledSoftwareEntry Removable(string name, string mode) =>
+        new(
+            name,
+            "1.2",
+            "Publisher",
+            @"C:\Program Files\" + name,
+            "Machine",
+            "Registry.Uninstall",
+            ProductKey: "WidgetKey",
+            RegistryView: SoftwareRemovalViews.Registry64,
+            RemovalMode: mode);
 
     private static SoftwarePolicyWriteRequest Blacklist(string productName) =>
         new(productName, Publisher: null, VersionPattern: null, SoftwarePolicyClassification.Blacklist, Notes: null);

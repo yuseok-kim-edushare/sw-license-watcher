@@ -190,6 +190,7 @@ internal static class ApiServiceCollectionExtensions
         services.AddSingleton<IServerUpdateTrigger, ProcessServerUpdateTrigger>();
         services.AddSingleton<ServerUpdateCoordinator>();
         services.AddSingleton<UserMessageEventHub>();
+        services.AddSingleton<SoftwareRemovalEventHub>();
         services.AddHttpClient(WebhookNotificationSender.HttpClientName, (sp, client) =>
         {
             var timeout = sp.GetRequiredService<IOptions<NotificationOptions>>().Value.Webhook.Timeout;

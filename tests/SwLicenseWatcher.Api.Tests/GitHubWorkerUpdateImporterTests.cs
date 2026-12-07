@@ -270,6 +270,8 @@ public class GitHubWorkerUpdateImporterTests : IDisposable
                 "packager/agent-watchdog/win-x64/SwLicenseWatcher.Agent.Watchdog.exe",
                 "worker/toast/SwLicenseWatcher.Agent.Toast.exe",
                 "packager/agent-worker/win-x64/toast/SwLicenseWatcher.Agent.Toast.exe",
+                "worker/removal/SwLicenseWatcher.Agent.SoftwareRemoval.exe",
+                "packager/agent-worker/win-x64/removal/SwLicenseWatcher.Agent.SoftwareRemoval.exe",
                 "worker/nested/extra.dll",
                 "packager/extra-installer.dll",
                 "packager/SwLicenseWatcher-Setup.exe",
@@ -422,11 +424,13 @@ public class GitHubWorkerUpdateImporterTests : IDisposable
                 ("SwLicenseWatcher.Agent.Worker.exe", payload),
                 ("watchdog-update/SwLicenseWatcher.Agent.Watchdog.exe", payload),
                 ("toast/SwLicenseWatcher.Agent.Toast.exe", payload),
+                ("removal/SwLicenseWatcher.Agent.SoftwareRemoval.exe", payload),
                 ("nested/extra.dll", payload))
             : Zip(
                 ("agent-worker/win-x64/SwLicenseWatcher.Agent.Worker.exe", payload),
                 ("agent-watchdog/win-x64/SwLicenseWatcher.Agent.Watchdog.exe", payload),
                 ("agent-worker/win-x64/toast/SwLicenseWatcher.Agent.Toast.exe", payload),
+                ("agent-worker/win-x64/removal/SwLicenseWatcher.Agent.SoftwareRemoval.exe", payload),
                 ("extra-installer.dll", payload),
                 ("SwLicenseWatcher-Setup.exe", payload),
                 ("setup-ui/SwLicenseWatcher.Setup.exe", payload),
@@ -725,9 +729,11 @@ public class ClientPackageSignOrderTests
         Write(worker, "SwLicenseWatcher.Agent.Worker.exe");
         Write(worker, "watchdog-update/SwLicenseWatcher.Agent.Watchdog.exe");
         Write(worker, "toast/SwLicenseWatcher.Agent.Toast.exe");
+        Write(worker, "removal/SwLicenseWatcher.Agent.SoftwareRemoval.exe");
         Write(packager, "agent-worker/win-x64/SwLicenseWatcher.Agent.Worker.exe");
         Write(packager, "agent-watchdog/win-x64/SwLicenseWatcher.Agent.Watchdog.exe");
         Write(packager, "agent-worker/win-x64/toast/SwLicenseWatcher.Agent.Toast.exe");
+        Write(packager, "agent-worker/win-x64/removal/SwLicenseWatcher.Agent.SoftwareRemoval.exe");
         Write(packager, "SwLicenseWatcher-Setup.exe");
         Write(packager, "setup-ui/SwLicenseWatcher.Setup.exe");
         Write(packager, "Packager.exe");

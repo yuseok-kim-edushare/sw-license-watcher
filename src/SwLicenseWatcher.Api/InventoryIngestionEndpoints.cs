@@ -15,6 +15,7 @@ internal static class InventoryIngestionEndpoints
             DeviceEnrollmentService enrollment,
             IUninstallRequestStore uninstallRequests,
             IUserMessageStore userMessages,
+            ISoftwareRemovalStore softwareRemovals,
             CancellationToken cancellationToken) =>
         {
             if (!InventorySnapshotValidator.TryValidate(request, out var validationError))
@@ -44,6 +45,7 @@ internal static class InventoryIngestionEndpoints
             var uninstallCommand = await uninstallRequests.GetDirectedUninstallCommandAsync(
                 deviceCode, cancellationToken);
             var userMessageCommand = await userMessages.GetOldestPendingAsync(deviceCode, cancellationToken);
+            var softwareRemovalCommand = await softwareRemovals.GetOldestPendingAsync(deviceCode, cancellationToken);
             return Results.Accepted($"/api/inventory/devices/{deviceCode}", new SnapshotAcceptedResponse(
                 deviceCode,
                 request.InstalledSoftware.Count,
@@ -53,7 +55,8 @@ internal static class InventoryIngestionEndpoints
                 assignment?.DeviceId,
                 assignment?.DeviceCertificate,
                 uninstallCommand,
-                userMessageCommand));
+                userMessageCommand,
+                softwareRemovalCommand));
         });
         endpoints.MapPost(AgentPaths.Heartbeats, async (
             AgentHeartbeat heartbeat,
@@ -62,6 +65,7 @@ internal static class InventoryIngestionEndpoints
             DeviceEnrollmentService enrollment,
             IUninstallRequestStore uninstallRequests,
             IUserMessageStore userMessages,
+            ISoftwareRemovalStore softwareRemovals,
             CancellationToken cancellationToken) =>
         {
             if (!InventorySnapshotValidator.TryValidate(heartbeat, out var validationError))
@@ -89,6 +93,7 @@ internal static class InventoryIngestionEndpoints
             var uninstallCommand = await uninstallRequests.GetDirectedUninstallCommandAsync(
                 deviceCode, cancellationToken);
             var userMessageCommand = await userMessages.GetOldestPendingAsync(deviceCode, cancellationToken);
+            var softwareRemovalCommand = await softwareRemovals.GetOldestPendingAsync(deviceCode, cancellationToken);
             return Results.Accepted($"/api/agents/heartbeats/{deviceCode}", new AgentHeartbeatAcceptedResponse(
                 deviceCode,
                 heartbeat.HostName,
@@ -101,7 +106,8 @@ internal static class InventoryIngestionEndpoints
                 assignment?.DeviceId,
                 assignment?.DeviceCertificate,
                 uninstallCommand,
-                userMessageCommand));
+                userMessageCommand,
+                softwareRemovalCommand));
         });
 
         return endpoints;

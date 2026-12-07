@@ -96,6 +96,8 @@ internal static class UserMessageEndpoints
             HttpContext http,
             IUserMessageStore store,
             UserMessageEventHub hub,
+            ISoftwareRemovalStore removals,
+            SoftwareRemovalEventHub removalHub,
             DeviceEnrollmentService enrollment,
             IHostApplicationLifetime lifetime,
             CancellationToken cancellationToken) =>
@@ -128,27 +130,48 @@ internal static class UserMessageEndpoints
                 await WriteUserMessageAsync(http, message, cancellationToken);
             }
 
+            var pendingRemovals = await removals.ListPendingAsync(
+                normalizedDeviceCode, UserMessageGrant.PendingFlushLimit, cancellationToken);
+            foreach (var removal in pendingRemovals)
+            {
+                await SoftwareRemovalEndpoints.WriteAsync(http, removal, cancellationToken);
+            }
+
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(
                 cancellationToken,
                 http.RequestAborted,
                 lifetime.ApplicationStopping);
             var ct = linked.Token;
             var enumerator = hub.Subscribe(normalizedDeviceCode, ct).GetAsyncEnumerator(ct);
+            var removalEnumerator = removalHub.Subscribe(normalizedDeviceCode, ct).GetAsyncEnumerator(ct);
             var move = enumerator.MoveNextAsync().AsTask();
+            var removalMove = removalEnumerator.MoveNextAsync().AsTask();
             try
             {
                 while (!ct.IsCancellationRequested)
                 {
                     var ping = Task.Delay(TimeSpan.FromSeconds(20), ct);
-                    var completed = await Task.WhenAny(move, ping);
+                    var completed = await Task.WhenAny(move, removalMove, ping);
                     if (ct.IsCancellationRequested)
                     {
                         break;
                     }
 
-                    if (completed == ping && !move.IsCompleted)
+                    if (completed == ping && !move.IsCompleted && !removalMove.IsCompleted)
                     {
                         await WritePingAsync(http, ct);
+                        continue;
+                    }
+
+                    if (completed == removalMove)
+                    {
+                        if (!await removalMove)
+                        {
+                            break;
+                        }
+
+                        await SoftwareRemovalEndpoints.WriteAsync(http, removalEnumerator.Current, ct);
+                        removalMove = removalEnumerator.MoveNextAsync().AsTask();
                         continue;
                     }
 
@@ -175,7 +198,16 @@ internal static class UserMessageEndpoints
                 {
                 }
 
+                try
+                {
+                    await removalMove;
+                }
+                catch (OperationCanceledException)
+                {
+                }
+
                 await enumerator.DisposeAsync();
+                await removalEnumerator.DisposeAsync();
             }
 
             return Results.Empty;

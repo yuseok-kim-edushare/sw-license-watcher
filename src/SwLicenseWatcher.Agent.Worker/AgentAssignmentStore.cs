@@ -311,6 +311,83 @@ public sealed class AgentAssignmentStore
         return true;
     }
 
+    public static bool TryReadSoftwareRemovalCommand(string? json, out AgentSoftwareRemovalCommand? command)
+    {
+        command = null;
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            var root = document.RootElement;
+            if (!TryGetProperty(root, "SoftwareRemovalCommand", out var value) &&
+                !TryGetProperty(root, "softwareRemovalCommand", out value))
+            {
+                return false;
+            }
+
+            if (value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+            {
+                return false;
+            }
+
+            return TryReadSoftwareRemovalCommandObject(value, out command);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryReadSoftwareRemovalCommandObject(string? json, out AgentSoftwareRemovalCommand? command)
+    {
+        command = null;
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            return TryReadSoftwareRemovalCommandObject(document.RootElement, out command);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static bool TryReadSoftwareRemovalCommandObject(JsonElement value, out AgentSoftwareRemovalCommand? command)
+    {
+        command = null;
+        if (!TryReadInt64(value, "Id", "id", out var id) || id <= 0 ||
+            !TryReadString(value, "ProductKey", "productKey", out var productKey) || string.IsNullOrWhiteSpace(productKey) ||
+            !TryReadString(value, "RegistryView", "registryView", out var registryView) || string.IsNullOrWhiteSpace(registryView) ||
+            !TryReadString(value, "DiscoveryScope", "discoveryScope", out var scope) || string.IsNullOrWhiteSpace(scope) ||
+            !TryReadString(value, "Name", "name", out var name) || string.IsNullOrWhiteSpace(name) ||
+            !TryReadString(value, "RemovalMode", "removalMode", out var mode) || string.IsNullOrWhiteSpace(mode))
+        {
+            return false;
+        }
+
+        TryReadString(value, "Version", "version", out var version);
+        TryReadString(value, "Publisher", "publisher", out var publisher);
+        command = new AgentSoftwareRemovalCommand(
+            id,
+            productKey,
+            registryView,
+            scope,
+            name,
+            string.IsNullOrWhiteSpace(version) ? null : version,
+            string.IsNullOrWhiteSpace(publisher) ? null : publisher,
+            mode);
+        return true;
+    }
+
     private static bool TryReadInt64(JsonElement parent, string pascal, string camel, out long value)
     {
         value = 0;
@@ -412,4 +489,5 @@ public readonly record struct AgentPublishOutcome(
     string? DeviceId = null,
     string? DeviceCertificate = null,
     AgentUninstallCommand? UninstallCommand = null,
-    AgentUserMessageCommand? UserMessageCommand = null);
+    AgentUserMessageCommand? UserMessageCommand = null,
+    AgentSoftwareRemovalCommand? SoftwareRemovalCommand = null);

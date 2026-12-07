@@ -74,6 +74,35 @@ public static class UserToastProofs
         Encoding.UTF8.GetBytes($"v1|toast|{id}|{title}|{body}|{issuedAtUnix}\n");
 }
 
+public static class SoftwareRemovalProofs
+{
+    public static byte[] CanonicalBytes(
+        long id,
+        string productKey,
+        string registryView,
+        string discoveryScope,
+        string name,
+        string publisher,
+        string version,
+        string removalMode,
+        long issuedAtUnix) =>
+        Encoding.UTF8.GetBytes(
+            $"v1|removal|{id}|{productKey}|{registryView}|{discoveryScope}|{name}|{publisher}|{version}|{removalMode}|{issuedAtUnix}\n");
+}
+
+public sealed record SignedSoftwareRemovalPayload(
+    long Id,
+    string ProductKey,
+    string RegistryView,
+    string DiscoveryScope,
+    string Name,
+    string Publisher,
+    string Version,
+    string RemovalMode,
+    long IssuedAtUnix,
+    string Alg,
+    string Signature);
+
 public sealed record SignedUserToastPayload(
     long Id,
     string Title,

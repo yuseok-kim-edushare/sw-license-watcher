@@ -40,6 +40,8 @@ public static class DependencyInjection
         services.AddSingleton<IUninstallRequestStore>(sp => sp.GetRequiredService<SqlServerUninstallRepository>());
         services.AddSingleton<SqlServerUserMessageRepository>();
         services.AddSingleton<IUserMessageStore>(sp => sp.GetRequiredService<SqlServerUserMessageRepository>());
+        services.AddSingleton<SqlServerSoftwareRemovalRepository>();
+        services.AddSingleton<ISoftwareRemovalStore>(sp => sp.GetRequiredService<SqlServerSoftwareRemovalRepository>());
         services.AddSingleton<SqlServerWorkerUpdatePinRepository>();
         services.AddSingleton<IWorkerUpdatePinStore>(sp => sp.GetRequiredService<SqlServerWorkerUpdatePinRepository>());
 

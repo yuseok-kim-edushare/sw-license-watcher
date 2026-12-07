@@ -38,6 +38,9 @@
 | `SoftwareLicenseTable` | `pc_sw_license` | `company_pc_sw_license` |
 | `WorkerUpdatePinTable` | `worker_update_pin` | `company_worker_update_pin` |
 | `UserMessageTable` | `pc_user_message` | 예시 JSON은 이 섹션을 덮지 않음. 기본 이름 유지 |
+| `SoftwareRemovalTable` | `pc_software_removal` | 예시 JSON은 이 섹션을 덮지 않음. 기본 이름 유지 |
+
+`pc_installed_sw`에는 `product_key`, `registry_view`, `removal_mode`가 더 있습니다. 제거 명령줄은 저장하지 않습니다. `pc_software_removal`은 PC당 진행 중 요청 하나를 기억하고, 상태는 `pending`, `running`, `succeeded`, `failed`, `cancelled`, `expired`입니다. 대기 만료는 7일입니다.
 
 `worker_update_pin`은 대상 이름마다 한 행입니다. Worker 핀의 대상은 `SwLicenseWatcher.Agent.Worker`이고, 설치 관리자 배포 기준의 대상은 `SwLicenseWatcher.Packager`입니다. 열은 같습니다.
 
@@ -77,7 +80,7 @@
 
 스냅샷 저장, heartbeat 저장, 제거 요청의 생성·승인·소비는 `IsolationLevel.Serializable`입니다. 같은 PC의 스냅샷 두 개가 설치 행을 동시에 갈아끼우면 한쪽이 기다리다 실패할 수 있고, 그 경우 클라이언트는 재시도 가능한 실패로 큐에 넣습니다.
 
-사용자 메시지 생성·소비는 `ReadCommitted`입니다. 소비의 멱등은 상태 전이로 맞춥니다.
+사용자 메시지 생성·소비는 `ReadCommitted`입니다. 소비의 멱등은 상태 전이로 맞춥니다. 지정 설치 항목 제거의 생성·취소·소비·결과도 `ReadCommitted`이고, 진행 중 요청은 PC당 하나입니다.
 
 두절 알림 테이블은 PC당 UNIQUE입니다. `ClaimNewlyStaleHeartbeatsAsync`가 행을 넣어야 알림을 보냅니다. API를 재시작해도 같은 두절에 두 통이 나가지 않습니다. heartbeat가 다시 오면 그 행을 지워서, 이후 두절은 새 알림이 됩니다.
 
@@ -101,7 +104,7 @@ CA 파일은 콘텐츠 루트 기준 상대 경로이고 `DeviceEnrollment:CaKey
 
 스키마와 업무 행은 DB가 공유합니다. 다음 두 가지는 인스턴스 로컬입니다.
 
-- 사용자 메시지 SSE 허브
+- 사용자 메시지 SSE 허브와 설치 항목 제거 SSE 허브
 - 아직 발송되지 않은 알림 채널
 - `/api/design` 카운터
 - 패키지 서명 워커의 진행

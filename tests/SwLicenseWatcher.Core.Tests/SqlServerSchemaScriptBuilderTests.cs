@@ -88,6 +88,13 @@ public class SqlServerSchemaScriptBuilderTests
         Assert.Contains("CREATE INDEX [IX_pc_user_message_pc_id] ON [inventory].[pc_user_message]([pc_id]);", sql);
         Assert.Contains("CREATE INDEX [IX_pc_user_message_status] ON [inventory].[pc_user_message]([status]);", sql);
         Assert.Contains("IF OBJECT_ID(N'[inventory].[pc_user_message]', N'U') IS NULL", sql);
+        Assert.Contains("CREATE TABLE [inventory].[pc_software_removal]", sql);
+        Assert.Contains("[product_key] NVARCHAR(255) NOT NULL", sql);
+        Assert.Contains("CONSTRAINT [FK_pc_software_removal_pc_entity] FOREIGN KEY ([pc_id]) REFERENCES [inventory].[pc_entity]([pc_id]) ON DELETE CASCADE", sql);
+        Assert.Contains("CREATE INDEX [IX_pc_software_removal_pc_id] ON [inventory].[pc_software_removal]([pc_id]);", sql);
+        Assert.Contains("CREATE INDEX [IX_pc_software_removal_status] ON [inventory].[pc_software_removal]([status]);", sql);
+        Assert.Contains("IF OBJECT_ID(N'[inventory].[pc_software_removal]', N'U') IS NULL", sql);
+        Assert.Contains("IF COL_LENGTH(N'[inventory].[pc_installed_sw]', N'product_key') IS NULL", sql);
         Assert.Contains("IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_pc_installed_sw_pc_id' AND object_id = OBJECT_ID(N'[inventory].[pc_installed_sw]'))", sql);
         Assert.Contains("IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_pc_installed_sw_classification' AND object_id = OBJECT_ID(N'[inventory].[pc_installed_sw]'))", sql);
         Assert.Contains("IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_software_policy_list_classification' AND object_id = OBJECT_ID(N'[inventory].[software_policy_list]'))", sql);
@@ -118,6 +125,8 @@ public class SqlServerSchemaScriptBuilderTests
         Assert.Contains("CREATE TABLE [ops_inventory].[worker_update_pin]", sql);
         Assert.Contains("CREATE TABLE [ops_inventory].[pc_user_message]", sql);
         Assert.Contains("CONSTRAINT [FK_pc_user_message_machines] FOREIGN KEY ([pc_id]) REFERENCES [ops_inventory].[machines]([id]) ON DELETE CASCADE", sql);
+        Assert.Contains("CREATE TABLE [ops_inventory].[pc_software_removal]", sql);
+        Assert.Contains("CONSTRAINT [FK_pc_software_removal_machines] FOREIGN KEY ([pc_id]) REFERENCES [ops_inventory].[machines]([id]) ON DELETE CASCADE", sql);
     }
 
     [Fact]

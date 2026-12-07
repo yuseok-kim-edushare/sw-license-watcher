@@ -56,6 +56,7 @@
 - **서버 측 API**
   - 수집 API: `/api/inventory/snapshots`, `/api/agents/heartbeats`
   - 사용자 알림: 관리자가 `/admin`에서 명시적으로 보낸 제목·본문만. Worker는 `GET /api/agents/events` SSE로 받고, 끊기면 heartbeat/snapshot 응답의 `UserMessageCommand`로 보조 전달. Session 0 서비스가 장치 ML-DSA-87 키로 서명한 페이로드만 `toast/SwLicenseWatcher.Agent.Toast.exe`가 받아 사용자 세션에서 OS 표준 Toast를 표시
+  - 지정 설치 항목 제거: PC 상세에서 항목 하나를 고릅니다. 서버는 제품 식별자만 내리고, 에이전트가 로컬 제거 명령을 다시 읽습니다. `removal/SwLicenseWatcher.Agent.SoftwareRemoval.exe`가 로그인된 화면에 권한 상승 동의와 제거 프로그램을 띄웁니다. 서비스 계정으로 조용히 지우지는 않습니다.
   - 조회 API: `/api/inventory/devices`, `/api/inventory/software` (JSON 및 `?format=csv`, `?classification=` 필터)
   - 트랜잭션 기반 PC UPSERT 및 설치 소프트웨어 교체 저장(정책 매칭 분류 포함). `Storage:Provider`는 `SqlServer`(기본), `MySql`(MariaDB 포함), `PostgreSql`
   - 현장 설치 시 자산코드는 임시값(기본 컴퓨터 이름)이고, 관리자가 서버에서 바꿀 수 있다. 기기의 고윳값은 서버 CA가 발급하는 **ML-DSA-87**(FIPS 204 최상위, NIST Level 5) 사설 인증서다. 서명·검증은 44/65보다 느리다.
@@ -100,8 +101,9 @@
 - `/src/SwLicenseWatcher.Infrastructure`: Application port의 관계형 DB 구현(SQL Server, MySQL/MariaDB, PostgreSQL), 데이터 컨텍스트, 스키마 적용 및 DI 등록
 - `/src/SwLicenseWatcher.Api`: 인증·HTTP endpoint·호스팅을 구성하고 Application/Infrastructure를 조립하는 ASP.NET Core API
 - `/src/SwLicenseWatcher.Admin`: 기능별 Devices/Software/Policies/Violations/Uninstall/Updates 컴포넌트와 공통 drawer·pagination으로 구성된 `/admin` Blazor WebAssembly (API `wwwroot/admin`으로 publish)
-- `/src/SwLicenseWatcher.Agent.Worker`: inventory 수집 Windows Service. 사용자 Toast 헬퍼를 `toast/`에 같이 publish
+- `/src/SwLicenseWatcher.Agent.Worker`: inventory 수집 Windows Service. 사용자 Toast 헬퍼를 `toast/`에, 설치 항목 제거 헬퍼를 `removal/`에 같이 publish
 - `/src/SwLicenseWatcher.Agent.Toast`: OS 표준 Toast만 띄우고 종료하는 사용자 세션 헬퍼
+- `/src/SwLicenseWatcher.Agent.SoftwareRemoval`: 로그인 사용자 세션에서 권한 상승 동의와 제거 프로그램을 띄우고 종료하는 헬퍼
 - `/src/SwLicenseWatcher.Agent.Watchdog`: manifest 조회·다운로드·검증·안전한 압축 해제·서비스 제어·배포·health 확인/롤백 collaborator로 구성된 self-update Windows Service
 - `/src/SwLicenseWatcher.Setup.Core`: 페이로드 생성/검증과 회사 설정, 에이전트 설치·서비스 등록, 관리자 승인 기반 제거를 조율하는 공통 orchestration
 - `/src/SwLicenseWatcher.Setup.Launcher`: Native AOT 런처. 뒤에 붙은 zip을 풀어 설치 GUI를 실행
@@ -167,6 +169,7 @@ SHA256SUMS.txt                                위 ZIP의 SHA-256
 - `SoftwareLicenseTable.TableName`
 - `WorkerUpdatePinTable.TableName`
 - `UserMessageTable.TableName`
+- `SoftwareRemovalTable.TableName`
 - `SoftwarePolicyTable.DefaultLicenseSourceColumn`
 
 현재 기본 예시는 다음처럼 커스텀되어 있습니다.

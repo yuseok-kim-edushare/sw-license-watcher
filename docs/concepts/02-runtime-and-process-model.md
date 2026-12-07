@@ -11,11 +11,14 @@
 | `SwLicenseWatcher.Agent.Watchdog` | 각 Windows PC, SCM | 서비스가 켜져 있는 동안 | Worker 바이너리 교체가 멈춤. 수집은 Worker가 계속할 수 있음 |
 | `SwLicenseWatcher.Agent.Worker` | 각 Windows PC, SCM | 동일 | 수집·heartbeat·Toast 전달이 멈춤. 큐 파일은 디스크에 남음 |
 | `SwLicenseWatcher.Agent.Toast.exe` | 로그온 사용자 세션 | 알림 한 번 표시 후 종료 | 그 알림만 실패. 서비스는 Session 0에 남음 |
+| `SwLicenseWatcher.Agent.SoftwareRemoval.exe` | 로그온 사용자 세션 하나 | 동의 화면과 제거 프로그램이 끝난 뒤 종료 | 그 제거 요청만 실패. 서비스는 Session 0에 남음 |
 | `SwLicenseWatcher.Api` | 서버 | Kestrel Windows Service, Linux systemd, 또는 IIS 워커 프로세스 | 수집 접수와 `/admin`이 멈춤. PC 큐는 다음 성공까지 보관 |
 | 브라우저의 `/admin` | 관리자 PC | 탭을 연 동안 | 조회만 끊김. 서버의 수집·알림은 계속 |
 | `Packager.exe` / `SwLicenseWatcher.Setup.exe` | IT·직원 PC, 설치할 때만 | 창을 닫으면 끝 | 이미 등록된 서비스와 무관 |
 
-Toast는 LocalSystem으로 사용자 데스크톱에 붙지 않습니다. Worker가 기기 개인키로 서명한 페이로드를 만들고, 사용자 토큰으로 `toast/SwLicenseWatcher.Agent.Toast.exe`를 실행합니다. 헬퍼는 서명과 유효 시간(`UserToastProofs.MaxAge` 2분, 시계 오차 30초)을 본 뒤에만 OS Toast를 띄웁니다.
+Toast는 LocalSystem으로 사용자 데스크톱에 붙지 않습니다. Worker가 기기 개인키로 서명한 페이로드를 만들고, 사용자 토큰으로 `toast/SwLicenseWatcher.Agent.Toast.exe`를 실행합니다. 헬퍼는 서명과 유효 시간(`UserToastProofs.MaxAge` 2분, 시계 오차 30초)을 본 뒤에만 OS Toast를 띄웁니다. Toast는 활성 세션마다 뜹니다.
+
+지정 설치 항목 제거는 같은 세션 기동으로 `removal/SwLicenseWatcher.Agent.SoftwareRemoval.exe`만 띄웁니다. 서버는 제품 식별자만 내리고 명령줄은 내리지 않습니다. 헬퍼가 로컬 레지스트리를 다시 읽은 뒤 `ShellExecuteEx`로 제거 프로그램을 띄웁니다. 제거 프로세스 핸들을 받지 못하면 성공으로 끝내지 않고, 결과는 실패로 남습니다. PC 전체 설치는 `runas`라서 그 화면에 권한 상승 동의가 먼저 뜨고, 사용자 범위는 창을 먼저 띄운 다음 권한 부족(740)일 때만 `runas`로 한 번 더 호출합니다. 로그인된 세션이 없으면 요청은 대기 상태로 남습니다.
 
 Setup 런처(`SwLicenseWatcher.Setup.Launcher`)는 Native AOT입니다. 실행 파일 뒤에 붙은 ZIP을 풀어 WinForms 설치 UI를 띄웁니다. 설치 UI와 Packager는 AOT가 아닙니다.
 

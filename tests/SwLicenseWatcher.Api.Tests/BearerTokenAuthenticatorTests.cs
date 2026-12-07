@@ -56,6 +56,8 @@ public class BearerTokenAuthenticatorTests
     [InlineData("/api/agents/upgrade-authorizations")]
     [InlineData("/api/agents/events")]
     [InlineData("/api/agents/user-messages/3/consume")]
+    [InlineData("/api/agents/software-removals/8/consume")]
+    [InlineData("/api/agents/software-removals/8/result")]
     public void IsAuthorized_agent_token_is_accepted_on_agent_endpoints(string path)
     {
         var security = RoleSeparated();
@@ -76,6 +78,8 @@ public class BearerTokenAuthenticatorTests
     [InlineData("/api/uninstall-requests/12/deny")]
     [InlineData("/api/uninstall-requests/12/cancel")]
     [InlineData("/api/inventory/devices/PC-01/user-messages")]
+    [InlineData("/api/inventory/devices/PC-01/software-removals")]
+    [InlineData("/api/inventory/devices/PC-01/software-removals/8/cancel")]
     [InlineData("/api/inventory/user-messages/broadcast")]
     [InlineData("/api/design")]
     [InlineData("/api/schema")]
@@ -179,6 +183,8 @@ public class BearerTokenAuthenticatorTests
     [InlineData("/api/agents/upgrade-authorizations")]
     [InlineData("/api/agents/events")]
     [InlineData("/API/AGENTS/USER-MESSAGES/3/CONSUME")]
+    [InlineData("/api/agents/software-removals/8/consume")]
+    [InlineData("/API/AGENTS/SOFTWARE-REMOVALS/8/RESULT")]
     public void IsAgentEndpoint_recognizes_agent_paths_case_insensitively(string path)
     {
         Assert.True(EndpointPolicies.IsAgentEndpoint(path, HttpMethods.Get));
@@ -187,6 +193,7 @@ public class BearerTokenAuthenticatorTests
     [Theory]
     [InlineData("/api/inventory/snapshots/PC-01")]
     [InlineData("/api/inventory/devices")]
+    [InlineData("/api/inventory/devices/PC-01/software-removals")]
     [InlineData("/api/uninstall-requests")]
     [InlineData("/api/uninstall-requests/3/approve")]
     [InlineData("/api/updates/worker/github")]

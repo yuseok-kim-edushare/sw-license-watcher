@@ -250,6 +250,7 @@ table.data tbody tr:hover { background: var(--row); }
 .empty { padding: 16px; color: var(--muted); }
 
 .row-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+td.removal { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
 button.dangerish:hover:not(:disabled) { color: var(--danger); border-color: var(--danger); }
 
 .linkish {

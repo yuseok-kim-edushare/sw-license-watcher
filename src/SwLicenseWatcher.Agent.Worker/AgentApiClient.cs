@@ -132,6 +132,73 @@ public sealed class AgentApiClient
         }
     }
 
+    public Task<bool> ConsumeSoftwareRemovalAsync(long id, string deviceCode, CancellationToken cancellationToken) =>
+        PostSoftwareRemovalAsync(
+            id,
+            deviceCode,
+            $"/api/agents/software-removals/{id}/consume",
+            proof => new SoftwareRemovalConsumeRequest(deviceCode, proof.DeviceId, proof.Proof),
+            InventoryJsonSerializerContext.Default.SoftwareRemovalConsumeRequest,
+            cancellationToken);
+
+    public Task<bool> CompleteSoftwareRemovalAsync(
+        long id,
+        string deviceCode,
+        string status,
+        string? message,
+        CancellationToken cancellationToken) =>
+        PostSoftwareRemovalAsync(
+            id,
+            deviceCode,
+            $"/api/agents/software-removals/{id}/result",
+            proof => new SoftwareRemovalResultRequest(deviceCode, status, message, proof.DeviceId, proof.Proof),
+            InventoryJsonSerializerContext.Default.SoftwareRemovalResultRequest,
+            cancellationToken);
+
+    private async Task<bool> PostSoftwareRemovalAsync<TPayload>(
+        long id,
+        string deviceCode,
+        string path,
+        Func<(string? DeviceId, string Proof), TPayload> payload,
+        JsonTypeInfo<TPayload> typeInfo,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (!TryCreateProof(deviceCode, out var deviceId, out var proof))
+            {
+                _logger.LogWarning("Device identity is not ready to report software removal {Id}.", id);
+                return false;
+            }
+
+            using var request = new HttpRequestMessage(HttpMethod.Post, path)
+            {
+                Content = JsonContent.Create(payload((deviceId, proof)), typeInfo)
+            };
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _options.ApiToken);
+            using var response = await _httpClient.SendAsync(request, cancellationToken);
+            if (response.IsSuccessStatusCode)
+            {
+                return true;
+            }
+
+            _logger.LogWarning(
+                "POST software removal {Path} returned {StatusCode}.",
+                path,
+                (int)response.StatusCode);
+            return false;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            _logger.LogWarning(ex, "Failed to report software removal {Id}.", id);
+            return false;
+        }
+    }
+
     private bool TryCreateProof(string deviceCode, out string? deviceId, out string proof)
     {
         deviceId = null;
@@ -181,6 +248,7 @@ public sealed class AgentApiClient
                     out var deviceCertificate);
                 AgentAssignmentStore.TryReadUninstallCommand(json, out var uninstallCommand);
                 AgentAssignmentStore.TryReadUserMessageCommand(json, out var userMessageCommand);
+                AgentAssignmentStore.TryReadSoftwareRemovalCommand(json, out var softwareRemovalCommand);
                 return new AgentPublishOutcome(
                     AgentPublishResult.Succeeded,
                     assignmentSpecified,
@@ -190,7 +258,8 @@ public sealed class AgentApiClient
                     deviceId,
                     deviceCertificate,
                     uninstallCommand,
-                    userMessageCommand);
+                    userMessageCommand,
+                    softwareRemovalCommand);
             }
 
             var statusCode = (int)response.StatusCode;

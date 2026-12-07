@@ -77,9 +77,13 @@ builder.Services.AddSingleton<IAgentWindowsServiceControl, ScAgentWindowsService
 builder.Services.AddSingleton<IRemoteUninstallProcessStarter, RemoteUninstallProcessStarter>();
 builder.Services.AddSingleton<RemoteAgentUninstaller>();
 builder.Services.AddSingleton<IUninstallRegistryVersionWriter, UninstallRegistryVersionWriter>();
-builder.Services.AddSingleton<IToastHelperProcessStarter, UserSessionToastProcessStarter>();
+builder.Services.AddSingleton<UserSessionToastProcessStarter>();
+builder.Services.AddSingleton<IToastHelperProcessStarter>(sp => sp.GetRequiredService<UserSessionToastProcessStarter>());
+builder.Services.AddSingleton<ISoftwareRemovalProcessStarter>(sp => sp.GetRequiredService<UserSessionToastProcessStarter>());
 builder.Services.AddSingleton<UserToastLauncher>();
 builder.Services.AddSingleton<UserMessageDelivery>();
+builder.Services.AddSingleton<SoftwareRemovalLauncher>();
+builder.Services.AddSingleton<SoftwareRemovalDelivery>();
 builder.Services.AddHostedService<AgentEventStreamService>();
 builder.Services.AddHostedService<Worker>();
 

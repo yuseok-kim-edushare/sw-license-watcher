@@ -172,4 +172,14 @@ public class AdminMappingTests
         Assert.True(SwLicenseWatcher.Admin.Components.DetailDrawer.HasUnsavedDeviceProfileChanges(
             loaded, "ASSET-001", "재무-01", "수정 중인 메모"));
     }
+
+    [Theory]
+    [InlineData(SoftwareRemovalModes.Visible, "사용자 화면에 표시")]
+    [InlineData(SoftwareRemovalModes.QuietOnly, "창이 없을 수 있음")]
+    [InlineData(SoftwareRemovalModes.None, "제거 불가")]
+    [InlineData(null, "에이전트 업데이트 필요")]
+    public void Removal_mode_label_matches_the_pc_detail_copy(string? mode, string label)
+    {
+        Assert.Equal(label, SwLicenseWatcher.Admin.Components.DetailDrawer.RemovalModeLabel(mode));
+    }
 }

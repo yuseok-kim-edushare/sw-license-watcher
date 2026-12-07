@@ -18,6 +18,7 @@ public sealed class Worker(
     RemoteAgentUninstaller remoteUninstaller,
     IUninstallRegistryVersionWriter uninstallRegistryVersionWriter,
     UserMessageDelivery userMessages,
+    SoftwareRemovalDelivery softwareRemovals,
     IHostApplicationLifetime applicationLifetime) : BackgroundService
 {
     private bool _watchdogBundleAttempted;
@@ -55,6 +56,7 @@ public sealed class Worker(
                     publishResult = snapshotOutcome.Result;
                     await ApplyAssignmentAsync(snapshotOutcome, stoppingToken);
                     await userMessages.DeliverAsync(snapshotOutcome, stoppingToken);
+                    softwareRemovals.Queue(snapshotOutcome, stoppingToken);
                     if (await TryRemoteUninstallAsync(snapshotOutcome, stoppingToken))
                     {
                         return;
@@ -84,6 +86,7 @@ public sealed class Worker(
                     stoppingToken);
                 await ApplyAssignmentAsync(heartbeatOutcome, stoppingToken);
                 await userMessages.DeliverAsync(heartbeatOutcome, stoppingToken);
+                softwareRemovals.Queue(heartbeatOutcome, stoppingToken);
                 if (await TryRemoteUninstallAsync(heartbeatOutcome, stoppingToken))
                 {
                     return;

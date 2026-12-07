@@ -37,8 +37,10 @@ public sealed partial class RelationalDataContext
                 ({Name(software.PcForeignKeyColumn)}, {Name(software.DisplayNameColumn)}, {Name(software.DisplayVersionColumn)},
                  {Name(software.PublisherColumn)}, {Name(software.InstallLocationColumn)}, {Name(software.DiscoveryScopeColumn)},
                  {Name(software.DiscoverySourceColumn)}, {Name(software.ClassificationColumn)}, {Name(software.CollectedAtUtcColumn)},
-                 {Name(software.InstalledAtUtcColumn)})
-                VALUES (@pcId, @name, @version, @publisher, @location, @scope, @source, @classification, @collectedAt, @installedAt)
+                 {Name(software.InstalledAtUtcColumn)}, {Name(software.ProductKeyColumn)}, {Name(software.RegistryViewColumn)},
+                 {Name(software.RemovalModeColumn)})
+                VALUES (@pcId, @name, @version, @publisher, @location, @scope, @source, @classification, @collectedAt, @installedAt,
+                        @productKey, @registryView, @removalMode)
                 """;
             await ExecuteAsync(connection, transaction, sql,
             [
@@ -47,7 +49,10 @@ public sealed partial class RelationalDataContext
                 ("@scope", Truncate(entry.DiscoveryScope, 256)), ("@source", Truncate(entry.DiscoverySource, 64)),
                 ("@classification", Truncate(match.StoredClassification, 32)!),
                 ("@collectedAt", snapshot.CollectedAtUtc),
-                ("@installedAt", DbValue(entry.InstalledAtUtc))
+                ("@installedAt", DbValue(entry.InstalledAtUtc)),
+                ("@productKey", DbValue(Truncate(entry.ProductKey, SoftwareRemovalGrant.MaxProductKeyLength))),
+                ("@registryView", DbValue(Truncate(entry.RegistryView, 16))),
+                ("@removalMode", DbValue(Truncate(entry.RemovalMode, 16)))
             ], cancellationToken);
         }
 

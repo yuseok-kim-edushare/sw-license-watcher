@@ -69,4 +69,16 @@ public static class SseEventReader
 
         return AgentAssignmentStore.TryReadUserMessageCommandObject(sse.Data, out command);
     }
+
+    public static bool TryParseSoftwareRemoval(SseEvent sse, out AgentSoftwareRemovalCommand? command)
+    {
+        command = null;
+        if (!string.Equals(sse.Name, "software-removal", StringComparison.OrdinalIgnoreCase) ||
+            string.IsNullOrWhiteSpace(sse.Data))
+        {
+            return false;
+        }
+
+        return AgentAssignmentStore.TryReadSoftwareRemovalCommandObject(sse.Data, out command);
+    }
 }

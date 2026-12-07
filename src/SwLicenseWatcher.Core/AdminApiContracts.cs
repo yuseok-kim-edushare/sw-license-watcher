@@ -45,7 +45,9 @@ public sealed record DeviceDetail(
     string? AssignedDeviceCode = null,
     DateTimeOffset? InstalledAtUtc = null,
     DateTimeOffset? SupersededAtUtc = null,
-    long PcId = 0);
+    long PcId = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<SoftwareRemovalSummary>? SoftwareRemovals = null);
 
 public sealed record DeviceInstallation(
     long PcId,
@@ -182,5 +184,52 @@ public sealed record UserMessageBroadcastResponse(int Count);
 
 public sealed record UserMessageConsumeRequest(
     string DeviceCode,
+    string? DeviceId = null,
+    string? DeviceProof = null);
+
+public sealed record AgentSoftwareRemovalCommand(
+    long Id,
+    string ProductKey,
+    string RegistryView,
+    string DiscoveryScope,
+    string Name,
+    string? Version,
+    string? Publisher,
+    string RemovalMode);
+
+public sealed record SoftwareRemovalCreateRequest(
+    string ProductKey,
+    string RegistryView,
+    string DiscoveryScope,
+    string Name);
+
+public sealed record SoftwareRemovalCreatedResponse(
+    long Id,
+    string DeviceCode,
+    string Status,
+    DateTimeOffset ExpiresAtUtc);
+
+public sealed record SoftwareRemovalSummary(
+    long Id,
+    string ProductKey,
+    string RegistryView,
+    string DiscoveryScope,
+    string Name,
+    string? Version,
+    string? Publisher,
+    string RemovalMode,
+    string Status,
+    string? ResultMessage,
+    DateTimeOffset RequestedAtUtc);
+
+public sealed record SoftwareRemovalConsumeRequest(
+    string DeviceCode,
+    string? DeviceId = null,
+    string? DeviceProof = null);
+
+public sealed record SoftwareRemovalResultRequest(
+    string DeviceCode,
+    string Status,
+    string? Message = null,
     string? DeviceId = null,
     string? DeviceProof = null);

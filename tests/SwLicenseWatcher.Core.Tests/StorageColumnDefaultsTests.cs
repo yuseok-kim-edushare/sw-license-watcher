@@ -18,6 +18,7 @@ public class StorageColumnDefaultsTests
         Blank(options.SoftwareLicenseTable);
         Blank(options.WorkerUpdatePinTable);
         options.UserMessageTable = null!;
+        options.SoftwareRemovalTable = null!;
 
         options.ApplyUnspecifiedColumnDefaults();
 
@@ -30,6 +31,7 @@ public class StorageColumnDefaultsTests
         AssertSame(options.SoftwareLicenseTable, new SoftwareLicenseTableOptions());
         AssertSame(options.WorkerUpdatePinTable, new WorkerUpdatePinTableOptions());
         AssertSame(options.UserMessageTable, new UserMessageTableOptions());
+        AssertSame(options.SoftwareRemovalTable, new SoftwareRemovalTableOptions());
         Assert.Equal("installed_at_utc", options.InstalledSoftwareTable.InstalledAtUtcColumn);
     }
 

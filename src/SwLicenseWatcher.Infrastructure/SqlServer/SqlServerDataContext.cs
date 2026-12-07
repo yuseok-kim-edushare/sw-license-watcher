@@ -105,7 +105,8 @@ public sealed partial class RelationalDataContext
         var sql = $"""
             SELECT {Name(software.DisplayNameColumn)}, {Name(software.DisplayVersionColumn)}, {Name(software.PublisherColumn)},
                    {Name(software.InstallLocationColumn)}, {Name(software.DiscoveryScopeColumn)}, {Name(software.DiscoverySourceColumn)},
-                   {Name(software.ClassificationColumn)}, {Name(software.InstalledAtUtcColumn)}
+                   {Name(software.ClassificationColumn)}, {Name(software.InstalledAtUtcColumn)},
+                   {Name(software.ProductKeyColumn)}, {Name(software.RegistryViewColumn)}, {Name(software.RemovalModeColumn)}
             FROM {Name(options.SchemaName, software.TableName)}
             WHERE {Name(software.PcForeignKeyColumn)} = @pcId
               AND (@classification IS NULL OR {Name(software.ClassificationColumn)} = @classification)
@@ -125,7 +126,10 @@ public sealed partial class RelationalDataContext
                 reader.GetString(reader.GetOrdinal(software.DiscoveryScopeColumn)),
                 reader.GetString(reader.GetOrdinal(software.DiscoverySourceColumn)),
                 ReadClassification(reader, software.ClassificationColumn),
-                InstalledAtUtc: ReadNullableDateTimeOffset(reader, software.InstalledAtUtcColumn)));
+                InstalledAtUtc: ReadNullableDateTimeOffset(reader, software.InstalledAtUtcColumn),
+                ProductKey: ReadNullableString(reader, software.ProductKeyColumn),
+                RegistryView: ReadNullableString(reader, software.RegistryViewColumn),
+                RemovalMode: ReadNullableString(reader, software.RemovalModeColumn)));
         }
 
         return entries;

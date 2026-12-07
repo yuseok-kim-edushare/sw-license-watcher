@@ -15,6 +15,7 @@ public sealed class AgentEventStreamClient(
 {
     public async Task ListenAsync(
         Func<AgentUserMessageCommand, CancellationToken, Task> onMessage,
+        Func<AgentSoftwareRemovalCommand, CancellationToken, Task> onRemoval,
         CancellationToken cancellationToken)
     {
         var deviceCode = assignmentStore.ResolveDeviceCode(options.Value.DeviceCode);
@@ -45,12 +46,16 @@ public sealed class AgentEventStreamClient(
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
         await foreach (var sse in SseEventReader.ReadAsync(stream, cancellationToken))
         {
-            if (!SseEventReader.TryParseUserMessage(sse, out var command) || command is null)
+            if (SseEventReader.TryParseUserMessage(sse, out var command) && command is not null)
             {
+                await onMessage(command, cancellationToken);
                 continue;
             }
 
-            await onMessage(command, cancellationToken);
+            if (SseEventReader.TryParseSoftwareRemoval(sse, out var removal) && removal is not null)
+            {
+                await onRemoval(removal, cancellationToken);
+            }
         }
 
         logger.LogInformation("User-message event stream closed for {DeviceCode}.", deviceCode);
@@ -60,6 +65,7 @@ public sealed class AgentEventStreamClient(
 public sealed class AgentEventStreamService(
     AgentEventStreamClient client,
     UserMessageDelivery delivery,
+    SoftwareRemovalDelivery removals,
     IOptions<WorkerAgentOptions> options,
     ILogger<AgentEventStreamService> logger) : BackgroundService
 {
@@ -75,7 +81,14 @@ public sealed class AgentEventStreamService(
             var reconnectAfter = TimeSpan.FromSeconds(5);
             try
             {
-                await client.ListenAsync(delivery.DeliverAsync, stoppingToken);
+                await client.ListenAsync(
+                    delivery.DeliverAsync,
+                    (command, token) =>
+                    {
+                        removals.Queue(command, token);
+                        return Task.CompletedTask;
+                    },
+                    stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

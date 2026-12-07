@@ -27,7 +27,13 @@ public sealed record InstalledSoftwareEntry(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     string? LicenseSourceOverride = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    DateTimeOffset? InstalledAtUtc = null);
+    DateTimeOffset? InstalledAtUtc = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? ProductKey = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? RegistryView = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? RemovalMode = null);
 
 public sealed record InventoryIngestionRequest(
     PcIdentity Pc,

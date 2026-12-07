@@ -34,7 +34,7 @@ public sealed class RegistrySoftwareInventoryCollector(ILogger<RegistrySoftwareI
         foreach (var probe in machineRegistryProbes)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            ReadEntries(probe.Hive, probe.View, probe.SubKeyPath, probe.Scope, software, dedupe, cancellationToken);
+            ReadEntries(probe.Hive, probe.View, probe.SubKeyPath, probe.Scope, ViewName(probe.View), software, dedupe, cancellationToken);
         }
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -52,7 +52,7 @@ public sealed class RegistrySoftwareInventoryCollector(ILogger<RegistrySoftwareI
             using var currentUserKey = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall");
             if (currentUserKey is not null)
             {
-                AppendEntries(currentUserKey, "User", software, dedupe, cancellationToken);
+                AppendEntries(currentUserKey, "User", SoftwareRemovalViews.Default, software, dedupe, cancellationToken);
             }
         }
         catch (Exception ex) when (ex is SecurityException or UnauthorizedAccessException or IOException)
@@ -81,7 +81,7 @@ public sealed class RegistrySoftwareInventoryCollector(ILogger<RegistrySoftwareI
                     using var uninstallKey = users.OpenSubKey($@"{sid}\Software\Microsoft\Windows\CurrentVersion\Uninstall");
                     if (uninstallKey is not null)
                     {
-                        AppendEntries(uninstallKey, $"User:{sid}", software, dedupe, cancellationToken);
+                        AppendEntries(uninstallKey, $"User:{sid}", SoftwareRemovalViews.Default, software, dedupe, cancellationToken);
                     }
                 }
                 catch (Exception ex) when (ex is SecurityException or UnauthorizedAccessException or IOException)
@@ -119,14 +119,19 @@ public sealed class RegistrySoftwareInventoryCollector(ILogger<RegistrySoftwareI
         string scope,
         Dictionary<string, int> dedupe,
         List<InstalledSoftwareEntry> software,
-        DateTimeOffset? installedAtUtc = null)
+        DateTimeOffset? installedAtUtc = null,
+        string? productKey = null,
+        string? registryView = null,
+        string? uninstallString = null,
+        string? quietUninstallString = null,
+        object? windowsInstaller = null)
     {
         if (string.IsNullOrWhiteSpace(displayName))
         {
             return null;
         }
 
-        var dedupeKey = string.Join('|', displayName, version, publisher, installLocation, scope);
+        var dedupeKey = string.Join('|', displayName, version, publisher, installLocation, scope, productKey, registryView);
         if (dedupe.TryGetValue(dedupeKey, out var index))
         {
             if (installedAtUtc is not null && software[index].InstalledAtUtc is null)
@@ -137,6 +142,18 @@ public sealed class RegistrySoftwareInventoryCollector(ILogger<RegistrySoftwareI
             return null;
         }
 
+        string? storedKey = string.IsNullOrWhiteSpace(productKey) ? null : productKey.Trim();
+        string? storedView = string.IsNullOrWhiteSpace(registryView) ? null : registryView.Trim();
+        string? removalMode = null;
+        if (storedKey is not null)
+        {
+            removalMode = SoftwareRemovalClassifier.Classify(
+                uninstallString,
+                quietUninstallString,
+                windowsInstaller,
+                storedKey).Mode;
+        }
+
         var entry = new InstalledSoftwareEntry(
             displayName,
             string.IsNullOrWhiteSpace(version) ? null : version,
@@ -144,7 +161,10 @@ public sealed class RegistrySoftwareInventoryCollector(ILogger<RegistrySoftwareI
             string.IsNullOrWhiteSpace(installLocation) ? null : installLocation,
             scope,
             "Registry.Uninstall",
-            InstalledAtUtc: installedAtUtc);
+            InstalledAtUtc: installedAtUtc,
+            ProductKey: storedKey,
+            RegistryView: storedView,
+            RemovalMode: removalMode);
         dedupe.Add(dedupeKey, software.Count);
         software.Add(entry);
         return entry;
@@ -289,6 +309,7 @@ public sealed class RegistrySoftwareInventoryCollector(ILogger<RegistrySoftwareI
         RegistryView view,
         string subKeyPath,
         string scope,
+        string registryView,
         List<InstalledSoftwareEntry> software,
         Dictionary<string, int> dedupe,
         CancellationToken cancellationToken)
@@ -299,7 +320,7 @@ public sealed class RegistrySoftwareInventoryCollector(ILogger<RegistrySoftwareI
             using var uninstallKey = baseKey.OpenSubKey(subKeyPath);
             if (uninstallKey is not null)
             {
-                AppendEntries(uninstallKey, scope, software, dedupe, cancellationToken);
+                AppendEntries(uninstallKey, scope, registryView, software, dedupe, cancellationToken);
             }
         }
         catch (Exception ex) when (ex is SecurityException or UnauthorizedAccessException or IOException)
@@ -318,6 +339,7 @@ public sealed class RegistrySoftwareInventoryCollector(ILogger<RegistrySoftwareI
     private void AppendEntries(
         RegistryKey uninstallKey,
         string scope,
+        string registryView,
         List<InstalledSoftwareEntry> software,
         Dictionary<string, int> dedupe,
         CancellationToken cancellationToken)
@@ -352,7 +374,12 @@ public sealed class RegistrySoftwareInventoryCollector(ILogger<RegistrySoftwareI
                     scope,
                     dedupe,
                     software,
-                    TryParseInstallDate(productKey.GetValue("InstallDate")));
+                    TryParseInstallDate(productKey.GetValue("InstallDate")),
+                    productKeyName,
+                    registryView,
+                    productKey.GetValue("UninstallString") as string,
+                    productKey.GetValue("QuietUninstallString") as string,
+                    productKey.GetValue("WindowsInstaller"));
             }
             catch (Exception ex) when (ex is SecurityException or UnauthorizedAccessException or IOException)
             {
@@ -364,6 +391,14 @@ public sealed class RegistrySoftwareInventoryCollector(ILogger<RegistrySoftwareI
             }
         }
     }
+
+    [SupportedOSPlatform("windows")]
+    private static string ViewName(RegistryView view) => view switch
+    {
+        RegistryView.Registry64 => SoftwareRemovalViews.Registry64,
+        RegistryView.Registry32 => SoftwareRemovalViews.Registry32,
+        _ => SoftwareRemovalViews.Default
+    };
 
     private sealed record RegistryProbe(RegistryHive Hive, RegistryView View, string SubKeyPath, string Scope);
 }

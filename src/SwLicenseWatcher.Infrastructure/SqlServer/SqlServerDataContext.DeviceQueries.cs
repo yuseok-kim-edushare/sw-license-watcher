@@ -250,7 +250,12 @@ public sealed partial class RelationalDataContext
         var installed = await ReadInstalledSoftwareAsync(connection, transaction: null, pcId, classification, cancellationToken);
         var assignments = await ReadLicenseAssignmentsAsync(connection, transaction: null, pcId, cancellationToken);
         var policies = await ListEnabledPoliciesAsync(connection, transaction: null, cancellationToken);
-        return detail with { InstalledSoftware = InventoryDecisions.ApplyLicenseSources(installed, assignments, policies) };
+        var removals = await ListSoftwareRemovalsAsync(pcId, cancellationToken);
+        return detail with
+        {
+            InstalledSoftware = InventoryDecisions.ApplyLicenseSources(installed, assignments, policies),
+            SoftwareRemovals = removals
+        };
     }
 
     public async Task<DeviceAgentAssignment?> GetDeviceAssignmentAsync(

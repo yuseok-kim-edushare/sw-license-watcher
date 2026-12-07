@@ -13,6 +13,7 @@ public static class StorageColumnDefaults
         options.SoftwareLicenseTable ??= new SoftwareLicenseTableOptions();
         options.WorkerUpdatePinTable ??= new WorkerUpdatePinTableOptions();
         options.UserMessageTable ??= new UserMessageTableOptions();
+        options.SoftwareRemovalTable ??= new SoftwareRemovalTableOptions();
 
         Apply(options.PcTable, new PcTableOptions());
         Apply(options.InstalledSoftwareTable, new InstalledSoftwareTableOptions());
@@ -23,6 +24,7 @@ public static class StorageColumnDefaults
         Apply(options.SoftwareLicenseTable, new SoftwareLicenseTableOptions());
         Apply(options.WorkerUpdatePinTable, new WorkerUpdatePinTableOptions());
         Apply(options.UserMessageTable, new UserMessageTableOptions());
+        Apply(options.SoftwareRemovalTable, new SoftwareRemovalTableOptions());
     }
 
     private static void Apply(PcTableOptions target, PcTableOptions defaults)
@@ -61,6 +63,9 @@ public static class StorageColumnDefaults
         target.ClassificationColumn = Pick(target.ClassificationColumn, defaults.ClassificationColumn);
         target.CollectedAtUtcColumn = Pick(target.CollectedAtUtcColumn, defaults.CollectedAtUtcColumn);
         target.InstalledAtUtcColumn = Pick(target.InstalledAtUtcColumn, defaults.InstalledAtUtcColumn);
+        target.ProductKeyColumn = Pick(target.ProductKeyColumn, defaults.ProductKeyColumn);
+        target.RegistryViewColumn = Pick(target.RegistryViewColumn, defaults.RegistryViewColumn);
+        target.RemovalModeColumn = Pick(target.RemovalModeColumn, defaults.RemovalModeColumn);
     }
 
     private static void Apply(SoftwarePolicyTableOptions target, SoftwarePolicyTableOptions defaults)
@@ -144,6 +149,26 @@ public static class StorageColumnDefaults
         target.StatusColumn = Pick(target.StatusColumn, defaults.StatusColumn);
         target.CreatedAtUtcColumn = Pick(target.CreatedAtUtcColumn, defaults.CreatedAtUtcColumn);
         target.ConsumedAtUtcColumn = Pick(target.ConsumedAtUtcColumn, defaults.ConsumedAtUtcColumn);
+    }
+
+    private static void Apply(SoftwareRemovalTableOptions target, SoftwareRemovalTableOptions defaults)
+    {
+        target.TableName = Pick(target.TableName, defaults.TableName);
+        target.PrimaryKeyColumn = Pick(target.PrimaryKeyColumn, defaults.PrimaryKeyColumn);
+        target.PcForeignKeyColumn = Pick(target.PcForeignKeyColumn, defaults.PcForeignKeyColumn);
+        target.StatusColumn = Pick(target.StatusColumn, defaults.StatusColumn);
+        target.ProductKeyColumn = Pick(target.ProductKeyColumn, defaults.ProductKeyColumn);
+        target.RegistryViewColumn = Pick(target.RegistryViewColumn, defaults.RegistryViewColumn);
+        target.DiscoveryScopeColumn = Pick(target.DiscoveryScopeColumn, defaults.DiscoveryScopeColumn);
+        target.DisplayNameColumn = Pick(target.DisplayNameColumn, defaults.DisplayNameColumn);
+        target.DisplayVersionColumn = Pick(target.DisplayVersionColumn, defaults.DisplayVersionColumn);
+        target.PublisherColumn = Pick(target.PublisherColumn, defaults.PublisherColumn);
+        target.RemovalModeColumn = Pick(target.RemovalModeColumn, defaults.RemovalModeColumn);
+        target.RequestedAtUtcColumn = Pick(target.RequestedAtUtcColumn, defaults.RequestedAtUtcColumn);
+        target.ExpiresAtUtcColumn = Pick(target.ExpiresAtUtcColumn, defaults.ExpiresAtUtcColumn);
+        target.ConsumedAtUtcColumn = Pick(target.ConsumedAtUtcColumn, defaults.ConsumedAtUtcColumn);
+        target.CompletedAtUtcColumn = Pick(target.CompletedAtUtcColumn, defaults.CompletedAtUtcColumn);
+        target.ResultMessageColumn = Pick(target.ResultMessageColumn, defaults.ResultMessageColumn);
     }
 
     private static string Pick(string? value, string fallback) =>

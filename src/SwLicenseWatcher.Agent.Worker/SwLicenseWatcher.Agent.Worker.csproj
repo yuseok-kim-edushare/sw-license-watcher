@@ -39,4 +39,16 @@
              Properties="Configuration=$(Configuration);PublishDir=$(_ToastPublishDir);RuntimeIdentifier=win-x64;SelfContained=true;PublishSingleFile=true;IncludeNativeLibrariesForSelfExtract=true;PublishAot=false;PublishTrimmed=false;UseAppHost=true"
              RemoveProperties="PublishAot;PublishTrimmed;RuntimeIdentifier;SelfContained" />
   </Target>
+
+  <Target Name="PublishSoftwareRemovalBesideWorker"
+          AfterTargets="Publish"
+          Condition="'$(DesignTimeBuild)' != 'true' And '$(PublishDir)' != ''">
+    <PropertyGroup>
+      <_RemovalPublishDir>$(PublishDir)removal\</_RemovalPublishDir>
+    </PropertyGroup>
+    <MSBuild Projects="..\SwLicenseWatcher.Agent.SoftwareRemoval\SwLicenseWatcher.Agent.SoftwareRemoval.csproj"
+             Targets="Restore;Publish"
+             Properties="Configuration=$(Configuration);PublishDir=$(_RemovalPublishDir);RuntimeIdentifier=win-x64;SelfContained=true;PublishSingleFile=true;IncludeNativeLibrariesForSelfExtract=true;PublishAot=false;PublishTrimmed=false;UseAppHost=true"
+             RemoveProperties="PublishAot;PublishTrimmed;RuntimeIdentifier;SelfContained" />
+  </Target>
 </Project>

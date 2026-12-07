@@ -19,6 +19,7 @@ public sealed class MySqlSchemaScriptBuilder : ISchemaScriptBuilder
         var license = options.SoftwareLicenseTable;
         var workerPin = options.WorkerUpdatePinTable;
         var userMessage = options.UserMessageTable;
+        var removal = options.SoftwareRemovalTable;
         var statements = new List<string>();
 
         statements.Add(CreatePc(pc));
@@ -30,6 +31,7 @@ public sealed class MySqlSchemaScriptBuilder : ISchemaScriptBuilder
         statements.Add(CreateLicense(license, pc));
         statements.Add(CreateWorkerPin(workerPin));
         statements.Add(CreateUserMessage(userMessage, pc));
+        statements.Add(CreateSoftwareRemoval(removal, pc));
 
         AddColumn(statements, policy.TableName, policy.DefaultLicenseSourceColumn, "VARCHAR(16) NULL");
         AddColumn(statements, pc.TableName, pc.AssignedHostNameColumn, "VARCHAR(128) NULL");
@@ -42,6 +44,9 @@ public sealed class MySqlSchemaScriptBuilder : ISchemaScriptBuilder
         AddColumn(statements, pc.TableName, pc.InstalledAtUtcColumn, "DATETIME(6) NULL");
         AddColumn(statements, pc.TableName, pc.SupersededAtUtcColumn, "DATETIME(6) NULL");
         AddColumn(statements, installedSoftware.TableName, installedSoftware.InstalledAtUtcColumn, "DATETIME(6) NULL");
+        AddColumn(statements, installedSoftware.TableName, installedSoftware.ProductKeyColumn, "VARCHAR(255) NULL");
+        AddColumn(statements, installedSoftware.TableName, installedSoftware.RegistryViewColumn, "VARCHAR(16) NULL");
+        AddColumn(statements, installedSoftware.TableName, installedSoftware.RemovalModeColumn, "VARCHAR(16) NULL");
         DropIndexIfExists(statements, pc.TableName, Ident("UX", pc.TableName, pc.DeviceCodeColumn));
         AddColumn(
             statements,
@@ -64,6 +69,8 @@ public sealed class MySqlSchemaScriptBuilder : ISchemaScriptBuilder
         AddIndex(statements, license.TableName, license.PcForeignKeyColumn);
         AddIndex(statements, userMessage.TableName, userMessage.PcForeignKeyColumn);
         AddIndex(statements, userMessage.TableName, userMessage.StatusColumn);
+        AddIndex(statements, removal.TableName, removal.PcForeignKeyColumn);
+        AddIndex(statements, removal.TableName, removal.StatusColumn);
         return statements;
     }
 
@@ -106,6 +113,9 @@ public sealed class MySqlSchemaScriptBuilder : ISchemaScriptBuilder
             {Q(software.ClassificationColumn)} VARCHAR(32) NOT NULL,
             {Q(software.CollectedAtUtcColumn)} DATETIME(6) NOT NULL,
             {Q(software.InstalledAtUtcColumn)} DATETIME(6) NULL,
+            {Q(software.ProductKeyColumn)} VARCHAR(255) NULL,
+            {Q(software.RegistryViewColumn)} VARCHAR(16) NULL,
+            {Q(software.RemovalModeColumn)} VARCHAR(16) NULL,
             CONSTRAINT {Q(Ident("FK", software.TableName, pc.TableName))} FOREIGN KEY ({Q(software.PcForeignKeyColumn)}) REFERENCES {Q(pc.TableName)} ({Q(pc.PrimaryKeyColumn)})
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
         """;
@@ -190,6 +200,27 @@ public sealed class MySqlSchemaScriptBuilder : ISchemaScriptBuilder
             {Q(pin.RollbackAfterMinutesColumn)} INT NOT NULL,
             {Q(pin.UpdatedAtUtcColumn)} DATETIME(6) NOT NULL,
             CONSTRAINT {Q(Ident("PK", pin.TableName))} PRIMARY KEY ({Q(pin.TargetServiceNameColumn)})
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        """;
+
+    private static string CreateSoftwareRemoval(SoftwareRemovalTableOptions removal, PcTableOptions pc) => $"""
+        CREATE TABLE IF NOT EXISTS {Q(removal.TableName)} (
+            {Q(removal.PrimaryKeyColumn)} BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            {Q(removal.PcForeignKeyColumn)} BIGINT NOT NULL,
+            {Q(removal.StatusColumn)} VARCHAR(16) NOT NULL,
+            {Q(removal.ProductKeyColumn)} VARCHAR(255) NOT NULL,
+            {Q(removal.RegistryViewColumn)} VARCHAR(16) NOT NULL,
+            {Q(removal.DiscoveryScopeColumn)} VARCHAR(256) NOT NULL,
+            {Q(removal.DisplayNameColumn)} VARCHAR(256) NOT NULL,
+            {Q(removal.DisplayVersionColumn)} VARCHAR(64) NULL,
+            {Q(removal.PublisherColumn)} VARCHAR(256) NULL,
+            {Q(removal.RemovalModeColumn)} VARCHAR(16) NOT NULL,
+            {Q(removal.RequestedAtUtcColumn)} DATETIME(6) NOT NULL,
+            {Q(removal.ExpiresAtUtcColumn)} DATETIME(6) NOT NULL,
+            {Q(removal.ConsumedAtUtcColumn)} DATETIME(6) NULL,
+            {Q(removal.CompletedAtUtcColumn)} DATETIME(6) NULL,
+            {Q(removal.ResultMessageColumn)} VARCHAR(256) NULL,
+            CONSTRAINT {Q(Ident("FK", removal.TableName, pc.TableName))} FOREIGN KEY ({Q(removal.PcForeignKeyColumn)}) REFERENCES {Q(pc.TableName)} ({Q(pc.PrimaryKeyColumn)}) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
         """;
 

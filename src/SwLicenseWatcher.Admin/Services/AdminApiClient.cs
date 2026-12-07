@@ -158,6 +158,23 @@ public sealed class AdminApiClient(HttpClient http, IJSRuntime js)
             request,
             cancellationToken);
 
+    public Task CreateSoftwareRemovalAsync(
+        string deviceCode,
+        SoftwareRemovalCreateRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync(
+            HttpMethod.Post,
+            $"/api/inventory/devices/{Uri.EscapeDataString(deviceCode)}/software-removals",
+            request,
+            cancellationToken);
+
+    public Task CancelSoftwareRemovalAsync(string deviceCode, long id, CancellationToken cancellationToken = default) =>
+        SendAsync(
+            HttpMethod.Post,
+            $"/api/inventory/devices/{Uri.EscapeDataString(deviceCode)}/software-removals/{id}/cancel",
+            body: null,
+            cancellationToken);
+
     public Task CancelDirectedUninstallAsync(long id, CancellationToken cancellationToken = default) =>
         SendAsync(HttpMethod.Post, $"/api/uninstall-requests/{id}/cancel", body: null, cancellationToken);
 

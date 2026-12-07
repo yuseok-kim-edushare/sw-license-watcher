@@ -212,6 +212,61 @@ public sealed record EnqueuedUserMessage(
     AgentUserMessageCommand Command,
     IReadOnlyList<string> DeviceAliases);
 
+public enum SoftwareRemovalCreateOutcome
+{
+    Created,
+    DeviceMissing,
+    SoftwareMissing,
+    Conflict
+}
+
+public sealed record EnqueuedSoftwareRemoval(
+    AgentSoftwareRemovalCommand Command,
+    IReadOnlyList<string> DeviceAliases,
+    DateTimeOffset ExpiresAtUtc);
+
+public sealed record SoftwareRemovalCreateResult(
+    SoftwareRemovalCreateOutcome Outcome,
+    EnqueuedSoftwareRemoval? Enqueued);
+
+public interface ISoftwareRemovalStore
+{
+    Task<SoftwareRemovalCreateResult> CreateAsync(
+        string deviceCode,
+        SoftwareRemovalCreateRequest request,
+        CancellationToken cancellationToken);
+
+    Task<bool> CancelAsync(
+        long id,
+        string deviceCode,
+        CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<SoftwareRemovalSummary>> ListForDeviceAsync(
+        long pcId,
+        CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<AgentSoftwareRemovalCommand>> ListPendingAsync(
+        string deviceCode,
+        int take,
+        CancellationToken cancellationToken);
+
+    Task<AgentSoftwareRemovalCommand?> GetOldestPendingAsync(
+        string deviceCode,
+        CancellationToken cancellationToken);
+
+    Task<bool> ConsumeAsync(
+        long id,
+        string deviceCode,
+        CancellationToken cancellationToken);
+
+    Task<bool> CompleteAsync(
+        long id,
+        string deviceCode,
+        string status,
+        string? message,
+        CancellationToken cancellationToken);
+}
+
 public interface IUserMessageStore
 {
     Task<EnqueuedUserMessage?> EnqueueAsync(

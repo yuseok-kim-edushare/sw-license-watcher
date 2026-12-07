@@ -28,6 +28,7 @@ public sealed class SqlServerSchemaScriptBuilder : ISchemaScriptBuilder
         var license = options.SoftwareLicenseTable;
         var workerPin = options.WorkerUpdatePinTable;
         var userMessage = options.UserMessageTable;
+        var removal = options.SoftwareRemovalTable;
 
         var sql = new StringBuilder();
         sql.AppendLine($"IF SCHEMA_ID(N'{schemaLiteral}') IS NULL EXEC(N'CREATE SCHEMA [{schemaCommandIdentifier}]');");
@@ -67,6 +68,9 @@ public sealed class SqlServerSchemaScriptBuilder : ISchemaScriptBuilder
         sql.AppendLine($"    [{Escape(installedSoftware.ClassificationColumn)}] NVARCHAR(32) NOT NULL,");
         sql.AppendLine($"    [{Escape(installedSoftware.CollectedAtUtcColumn)}] DATETIMEOFFSET NOT NULL,");
         sql.AppendLine($"    [{Escape(installedSoftware.InstalledAtUtcColumn)}] DATETIMEOFFSET NULL,");
+        sql.AppendLine($"    [{Escape(installedSoftware.ProductKeyColumn)}] NVARCHAR(255) NULL,");
+        sql.AppendLine($"    [{Escape(installedSoftware.RegistryViewColumn)}] NVARCHAR(16) NULL,");
+        sql.AppendLine($"    [{Escape(installedSoftware.RemovalModeColumn)}] NVARCHAR(16) NULL,");
         sql.AppendLine($"    CONSTRAINT [{Escape(BuildIdentifier("FK", installedSoftware.TableName, pc.TableName))}] FOREIGN KEY ([{Escape(installedSoftware.PcForeignKeyColumn)}]) REFERENCES [{schema}].[{Escape(pc.TableName)}]([{Escape(pc.PrimaryKeyColumn)}])");
         sql.AppendLine(");");
         sql.AppendLine("END");
@@ -164,6 +168,27 @@ public sealed class SqlServerSchemaScriptBuilder : ISchemaScriptBuilder
         sql.AppendLine(");");
         sql.AppendLine("END");
         sql.AppendLine();
+        AppendTableIfMissing(sql, schema, removal.TableName);
+        sql.AppendLine($"CREATE TABLE [{schema}].[{Escape(removal.TableName)}] (");
+        sql.AppendLine($"    [{Escape(removal.PrimaryKeyColumn)}] BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,");
+        sql.AppendLine($"    [{Escape(removal.PcForeignKeyColumn)}] BIGINT NOT NULL,");
+        sql.AppendLine($"    [{Escape(removal.StatusColumn)}] NVARCHAR(16) NOT NULL,");
+        sql.AppendLine($"    [{Escape(removal.ProductKeyColumn)}] NVARCHAR(255) NOT NULL,");
+        sql.AppendLine($"    [{Escape(removal.RegistryViewColumn)}] NVARCHAR(16) NOT NULL,");
+        sql.AppendLine($"    [{Escape(removal.DiscoveryScopeColumn)}] NVARCHAR(256) NOT NULL,");
+        sql.AppendLine($"    [{Escape(removal.DisplayNameColumn)}] NVARCHAR(256) NOT NULL,");
+        sql.AppendLine($"    [{Escape(removal.DisplayVersionColumn)}] NVARCHAR(64) NULL,");
+        sql.AppendLine($"    [{Escape(removal.PublisherColumn)}] NVARCHAR(256) NULL,");
+        sql.AppendLine($"    [{Escape(removal.RemovalModeColumn)}] NVARCHAR(16) NOT NULL,");
+        sql.AppendLine($"    [{Escape(removal.RequestedAtUtcColumn)}] DATETIMEOFFSET NOT NULL,");
+        sql.AppendLine($"    [{Escape(removal.ExpiresAtUtcColumn)}] DATETIMEOFFSET NOT NULL,");
+        sql.AppendLine($"    [{Escape(removal.ConsumedAtUtcColumn)}] DATETIMEOFFSET NULL,");
+        sql.AppendLine($"    [{Escape(removal.CompletedAtUtcColumn)}] DATETIMEOFFSET NULL,");
+        sql.AppendLine($"    [{Escape(removal.ResultMessageColumn)}] NVARCHAR(256) NULL,");
+        sql.AppendLine($"    CONSTRAINT [{Escape(BuildIdentifier("FK", removal.TableName, pc.TableName))}] FOREIGN KEY ([{Escape(removal.PcForeignKeyColumn)}]) REFERENCES [{schema}].[{Escape(pc.TableName)}]([{Escape(pc.PrimaryKeyColumn)}]) ON DELETE CASCADE");
+        sql.AppendLine(");");
+        sql.AppendLine("END");
+        sql.AppendLine();
         AppendColumnIfMissing(sql, schema, policy.TableName, policy.DefaultLicenseSourceColumn, "NVARCHAR(16) NULL");
         AppendColumnIfMissing(sql, schema, pc.TableName, pc.AssignedHostNameColumn, "NVARCHAR(128) NULL");
         AppendColumnIfMissing(sql, schema, pc.TableName, pc.AdminNotesColumn, "NVARCHAR(1024) NULL");
@@ -175,6 +200,9 @@ public sealed class SqlServerSchemaScriptBuilder : ISchemaScriptBuilder
         AppendColumnIfMissing(sql, schema, pc.TableName, pc.InstalledAtUtcColumn, "DATETIMEOFFSET NULL");
         AppendColumnIfMissing(sql, schema, pc.TableName, pc.SupersededAtUtcColumn, "DATETIMEOFFSET NULL");
         AppendColumnIfMissing(sql, schema, installedSoftware.TableName, installedSoftware.InstalledAtUtcColumn, "DATETIMEOFFSET NULL");
+        AppendColumnIfMissing(sql, schema, installedSoftware.TableName, installedSoftware.ProductKeyColumn, "NVARCHAR(255) NULL");
+        AppendColumnIfMissing(sql, schema, installedSoftware.TableName, installedSoftware.RegistryViewColumn, "NVARCHAR(16) NULL");
+        AppendColumnIfMissing(sql, schema, installedSoftware.TableName, installedSoftware.RemovalModeColumn, "NVARCHAR(16) NULL");
         AppendColumnIfMissing(
             sql,
             schema,
@@ -201,6 +229,8 @@ public sealed class SqlServerSchemaScriptBuilder : ISchemaScriptBuilder
         AppendIndexIfMissing(sql, schema, license.TableName, license.PcForeignKeyColumn);
         AppendIndexIfMissing(sql, schema, userMessage.TableName, userMessage.PcForeignKeyColumn);
         AppendIndexIfMissing(sql, schema, userMessage.TableName, userMessage.StatusColumn);
+        AppendIndexIfMissing(sql, schema, removal.TableName, removal.PcForeignKeyColumn);
+        AppendIndexIfMissing(sql, schema, removal.TableName, removal.StatusColumn);
         return sql.ToString();
     }
 
@@ -332,6 +362,8 @@ public static class SqlIdentifierValidator
             options.InstalledSoftwareTable.InstallLocationColumn, options.InstalledSoftwareTable.DiscoveryScopeColumn,
             options.InstalledSoftwareTable.DiscoverySourceColumn, options.InstalledSoftwareTable.ClassificationColumn,
             options.InstalledSoftwareTable.CollectedAtUtcColumn, options.InstalledSoftwareTable.InstalledAtUtcColumn,
+            options.InstalledSoftwareTable.ProductKeyColumn, options.InstalledSoftwareTable.RegistryViewColumn,
+            options.InstalledSoftwareTable.RemovalModeColumn,
             options.SoftwarePolicyTable.TableName, options.SoftwarePolicyTable.PrimaryKeyColumn,
             options.SoftwarePolicyTable.ClassificationColumn, options.SoftwarePolicyTable.ProductNameColumn,
             options.SoftwarePolicyTable.PublisherColumn, options.SoftwarePolicyTable.VersionPatternColumn,
@@ -360,7 +392,15 @@ public static class SqlIdentifierValidator
             options.UserMessageTable.TableName, options.UserMessageTable.PrimaryKeyColumn,
             options.UserMessageTable.PcForeignKeyColumn, options.UserMessageTable.TitleColumn,
             options.UserMessageTable.BodyColumn, options.UserMessageTable.StatusColumn,
-            options.UserMessageTable.CreatedAtUtcColumn, options.UserMessageTable.ConsumedAtUtcColumn
+            options.UserMessageTable.CreatedAtUtcColumn, options.UserMessageTable.ConsumedAtUtcColumn,
+            options.SoftwareRemovalTable.TableName, options.SoftwareRemovalTable.PrimaryKeyColumn,
+            options.SoftwareRemovalTable.PcForeignKeyColumn, options.SoftwareRemovalTable.StatusColumn,
+            options.SoftwareRemovalTable.ProductKeyColumn, options.SoftwareRemovalTable.RegistryViewColumn,
+            options.SoftwareRemovalTable.DiscoveryScopeColumn, options.SoftwareRemovalTable.DisplayNameColumn,
+            options.SoftwareRemovalTable.DisplayVersionColumn, options.SoftwareRemovalTable.PublisherColumn,
+            options.SoftwareRemovalTable.RemovalModeColumn, options.SoftwareRemovalTable.RequestedAtUtcColumn,
+            options.SoftwareRemovalTable.ExpiresAtUtcColumn, options.SoftwareRemovalTable.ConsumedAtUtcColumn,
+            options.SoftwareRemovalTable.CompletedAtUtcColumn, options.SoftwareRemovalTable.ResultMessageColumn
         };
 
         if (identifiers.Any(identifier => !IsValid(identifier, maxLength)))

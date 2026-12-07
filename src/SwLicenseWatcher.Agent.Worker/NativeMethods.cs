@@ -27,6 +27,9 @@ internal static class NativeMethods
     [DllImport("wtsapi32.dll", SetLastError = true)]
     internal static extern bool WTSQueryUserToken(uint sessionId, out nint phToken);
 
+    [DllImport("kernel32.dll")]
+    internal static extern uint WTSGetActiveConsoleSessionId();
+
     [DllImport("advapi32.dll", SetLastError = true)]
     internal static extern bool DuplicateTokenEx(
         nint hExistingToken,
