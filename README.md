@@ -63,7 +63,7 @@
   - Bearer 토큰 인증(에이전트/관리자 역할 분리). 관리자 API는 선택적으로 OAuth 2 Resource Server JWT도 허용. 원격 요청 HTTPS 강제, 수집 POST 본문 크기 제한(스냅샷 8 MiB, 하트비트 64 KiB)
   - 헬스체크: `/health`(인증 제외)는 활성 DB에 `SELECT 1`로 연결을 확인하고, 실패 시 503과 일반화된 사유만 반환
   - 설계/스키마 API: `/api/design`, `/api/schema`, `GET`/`POST` `/api/schema/sql`. 기동 후 백그라운드에서 없는 테이블/컬럼을 맞춤
-  - 업데이트: `/api/updates/worker/manifest`, GitHub Release에서 Worker ZIP과 설치 관리자 ZIP을 한 번에 가져오는 `POST /api/updates/worker/github`와 `POST /api/updates/installer/github`(둘은 같은 작업), 캐시된 Worker ZIP `GET /api/updates/worker/package/{version}` (토큰 없음. 0.1.x 클라이언트가 이 주소로 파일을 받음). 설치 관리자 배포 기준은 관리자 전용 `GET`/`PUT /api/updates/installer/manifest`, 캐시된 Packager ZIP `GET /api/updates/installer/package/{version}`
+  - 업데이트: `/api/updates/worker/manifest`, GitHub Release에서 Worker ZIP과 설치 관리자 ZIP을 한 번에 가져오는 `POST /api/updates/worker/github`와 `POST /api/updates/installer/github`(둘은 같은 작업), 캐시된 Worker ZIP `GET /api/updates/worker/package/{version}` (토큰 없음. 0.1.x 클라이언트가 이 주소로 파일을 받음). 설치 관리자 배포 기준은 관리자 전용 `GET`/`PUT /api/updates/installer/manifest`, 캐시된 Packager ZIP `GET /api/updates/installer/package/{version}`, 직원 PC 주소 `GET`/`PUT /api/updates/installer/company-base-url`, 그 주소와 에이전트 키로 만든 회사 Setup.exe `GET /api/updates/installer/setup/{version}`
   - 서버 패치: `GET /api/updates/server`, `POST /api/updates/server/github`, `POST /api/updates/server/apply` (관리자만). 패키지는 실행 중인 호스트용 ZIP만 가져오고, 교체와 재시작은 수동으로 설치한 Windows 또는 Linux 도우미가 합니다
   - 소프트웨어 정책 CRUD: `/api/policies` (목록은 페이징·검색·분류 필터·CSV). `POST /api/policies/preview`는 저장하지 않고 현재 설치에 걸리는 수를 돌려줌
   - 블랙리스트 위반 목록: `/api/violations` (페이징·검색·기간 필터·CSV)

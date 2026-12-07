@@ -10,6 +10,7 @@ public static class PayloadLayout
     public const string WorkerExe = "SwLicenseWatcher.Agent.Worker.exe";
     public const string WatchdogExe = "SwLicenseWatcher.Agent.Watchdog.exe";
     public const string LauncherFileName = "SwLicenseWatcher-Setup.exe";
+    public const string ThirdPartyNoticesFileName = "THIRD-PARTY-NOTICES.txt";
     public const string VersionFileName = ".version";
 
     public static string SetupUiZipPath => SetupUiDirectory + "/" + SetupUiFileName;
@@ -23,6 +24,9 @@ public static class PayloadLayout
 
     public static string GetCompanyJsonPath(string payloadDirectory) =>
         Path.Combine(payloadDirectory, CompanyJson);
+
+    public static string GetThirdPartyNoticesPath(string payloadDirectory) =>
+        Path.Combine(payloadDirectory, ThirdPartyNoticesFileName);
 
     public static string GetWorkerDirectory(string payloadDirectory) =>
         Path.Combine(payloadDirectory, "agent-worker", "win-x64");

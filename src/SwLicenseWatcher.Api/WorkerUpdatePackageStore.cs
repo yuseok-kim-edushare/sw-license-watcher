@@ -5,16 +5,12 @@ namespace SwLicenseWatcher.Api;
 
 internal sealed class WorkerUpdatePackageStore
 {
-    private readonly GitHubUpdateOptions _options;
     private readonly string _root;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     public WorkerUpdatePackageStore(IOptions<GitHubUpdateOptions> options, IHostEnvironment environment)
     {
-        _options = options.Value;
-        _root = Path.IsPathRooted(_options.PackageDirectory)
-            ? _options.PackageDirectory
-            : Path.Combine(environment.ContentRootPath, _options.PackageDirectory);
+        _root = UpdatePackageDirectory.Resolve(options.Value, environment);
     }
 
     public bool TryGetPackagePath(string version, out string path) =>

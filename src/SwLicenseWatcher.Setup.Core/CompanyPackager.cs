@@ -9,7 +9,8 @@ public interface ICompanyPackager
         string setupUiPath,
         string workerDirectory,
         string watchdogDirectory,
-        string outputExePath);
+        string outputExePath,
+        string? sourceRepositoryUrl = null);
 }
 
 public sealed class CompanyPackager : ICompanyPackager
@@ -21,13 +22,15 @@ public sealed class CompanyPackager : ICompanyPackager
         string setupUiPath,
         string workerDirectory,
         string watchdogDirectory,
-        string outputExePath)
+        string outputExePath,
+        string? sourceRepositoryUrl = null)
     {
         var settings = new CompanySettings
         {
             ServerBaseUrl = serverBaseUrl,
             AgentToken = agentToken,
-            Version = ReleaseLayout.ReadVersion(workerDirectory)
+            Version = ReleaseLayout.ReadVersion(workerDirectory),
+            SourceRepositoryUrl = sourceRepositoryUrl ?? string.Empty
         };
         var zip = PayloadZipBuilder.Build(settings, setupUiPath, workerDirectory, watchdogDirectory);
         AttachedPayload.Attach(launcherStubPath, zip, outputExePath);

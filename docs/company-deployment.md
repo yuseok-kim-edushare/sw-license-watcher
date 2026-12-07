@@ -382,7 +382,7 @@ Watchdog이 서버 `GET /api/updates/worker/manifest`를 읽고 Worker를 교체
 
 appsettings `Updates:Worker`는 **기동 시드**입니다. 테이블에 행이 없을 때만 복사되고, 이후 핀은 DB가 권위입니다. 파일을 고쳐도 이미 시드된 핀은 바뀌지 않습니다.
 
-설치 관리자 배포 기준은 같은 핀 테이블의 `SwLicenseWatcher.Packager` 행입니다. `/admin` **업데이트**에서 읽습니다. GitHub에서 가져오면 `SwLicenseWatcher.Packager-{version}.zip`을 캐시하고, 그 ZIP은 관리자 토큰이 있는 `GET /api/updates/installer/package/{version}`으로만 받습니다. 시드 설정은 없고, 행이 없으면 화면은 비어 있습니다. Watchdog는 이 행을 따르지 않습니다.
+설치 관리자 배포 기준은 같은 핀 테이블의 `SwLicenseWatcher.Packager` 행입니다. `/admin` **업데이트**에서 읽습니다. GitHub에서 가져오면 `SwLicenseWatcher.Packager-{version}.zip`을 캐시합니다. 그 ZIP은 관리자 토큰이 있는 `GET /api/updates/installer/package/{version}`으로 받을 수 있고, 화면의 **회사 Setup.exe 받기**는 `GET /api/updates/installer/setup/{version}`으로 저장된 직원 PC 주소와 `Security:AgentToken`을 넣어 설치본을 만듭니다. 시드 설정은 없고, 행이 없으면 화면은 비어 있습니다. Watchdog는 이 행을 따르지 않습니다.
 
 가져오기, 서명, 핀, API 서버 패치, 롤백 순서는 [patch-management.ko.md](patch-management.ko.md)에 있습니다. Azure Artifact Signing 계정과 `signtool` 호출은 [artifact-signing.ko.md](artifact-signing.ko.md)에 있습니다. `Signing:Artifact`가 구성되지 않으면 서버는 받은 ZIP을 서명하지 않고, 에이전트 핀의 `RequireAuthenticode`는 `false`로 저장됩니다.
 

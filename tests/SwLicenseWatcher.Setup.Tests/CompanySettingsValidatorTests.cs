@@ -55,6 +55,21 @@ public class CompanySettingsValidatorTests
         Assert.Equal(@"C:\temp\payload", parsed.PayloadDirectory);
     }
 
+    [Fact]
+    public void Source_repository_url_must_be_a_github_repository()
+    {
+        var settings = Valid("https://license.example.local");
+        settings.SourceRepositoryUrl = "https://github.com/Contoso/sw-license-watcher/";
+        Assert.True(CompanySettingsValidator.TryValidate(settings, out _));
+        Assert.Equal(
+            "https://github.com/Contoso/sw-license-watcher",
+            CompanySettingsValidator.Normalize(settings).SourceRepositoryUrl);
+
+        settings.SourceRepositoryUrl = "https://example.com/Contoso/sw-license-watcher";
+        Assert.False(CompanySettingsValidator.TryValidate(settings, out var error));
+        Assert.Contains("github.com", error, StringComparison.Ordinal);
+    }
+
     private static CompanySettings Valid(string url) => new()
     {
         ServerBaseUrl = url,

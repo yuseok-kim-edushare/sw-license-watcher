@@ -11,9 +11,9 @@ else
             <h1>소프트웨어 라이선스 감시</h1>
             <p class="@_statusClass">@_statusLine</p>
         </div>
-        @if (_hasToken)
-        {
-            <div class="header-actions">
+        <div class="header-actions">
+            @if (_hasToken)
+            {
                 <div class="auto-refresh">
                     <div class="auto-refresh-row">
                         <span class="auto-refresh-label">자동 새로고침 (5분)</span>
@@ -28,9 +28,13 @@ else
                     </div>
                     <p class="auto-refresh-hint">@AutoRefreshHint</p>
                 </div>
+            }
+            <button type="button" @onclick="() => _showNotices = true">제3자 라이선스</button>
+            @if (_hasToken)
+            {
                 <button type="button" class="logout" @onclick="LogoutAsync">로그아웃</button>
-            </div>
-        }
+            }
+        </div>
     </header>
 
     @if (!_hasToken)
@@ -100,5 +104,18 @@ else
             }
         </section>
         <DetailDrawer Changed="OnDrawerChangedAsync" />
+    }
+    @if (_showNotices)
+    {
+        <div class="overlay">
+            <button type="button" class="backdrop" aria-label="닫기" @onclick="() => _showNotices = false"></button>
+            <aside class="drawer">
+                <div class="drawer-head">
+                    <h2>제3자 라이선스</h2>
+                    <button type="button" @onclick="() => _showNotices = false">닫기</button>
+                </div>
+                <pre class="notices">@ThirdPartyNotices.Text</pre>
+            </aside>
+        </div>
     }
 }

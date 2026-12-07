@@ -1,4 +1,5 @@
 using SwLicenseWatcher.Core;
+using SwLicenseWatcher.Setup.Core;
 
 namespace SwLicenseWatcher.Api;
 
@@ -68,6 +69,63 @@ internal static class InstallerUpdateEndpoints
                 contentType: "application/zip",
                 fileDownloadName: Path.GetFileName(path),
                 enableRangeProcessing: true);
+        });
+        endpoints.MapGet(AgentPaths.InstallerCompanyBaseUrl, (CompanySetupAddressStore addresses) =>
+            Results.Ok(new CompanySetupAddress(addresses.Read())));
+        endpoints.MapPut(AgentPaths.InstallerCompanyBaseUrl, (
+            CompanySetupAddress request,
+            CompanySetupAddressStore addresses) =>
+        {
+            if (!CompanySettingsValidator.TryValidateServerBaseUrl(request.ServerBaseUrl, out var error))
+            {
+                return TypedResults.Json(
+                    new ErrorResponse(error),
+                    ApiJsonSerializerContext.Default.ErrorResponse,
+                    statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            return Results.Ok(new CompanySetupAddress(addresses.Save(request.ServerBaseUrl)));
+        });
+        endpoints.MapGet(AgentPaths.InstallerSetup + "/{version}", (string version, CompanySetupExporter exporter) =>
+        {
+            CompanySetupFile? built = null;
+            try
+            {
+                built = exporter.Create(version);
+                var file = built;
+                return Results.Stream(
+                    async body =>
+                    {
+                        try
+                        {
+                            await using var input = new FileStream(
+                                file.FilePath,
+                                FileMode.Open,
+                                FileAccess.Read,
+                                FileShare.Read);
+                            await input.CopyToAsync(body);
+                        }
+                        finally
+                        {
+                            file.Dispose();
+                        }
+                    },
+                    contentType: "application/octet-stream",
+                    fileDownloadName: file.DownloadName);
+            }
+            catch (Exception ex)
+            {
+                built?.Dispose();
+                if (ex is CompanySetupException company)
+                {
+                    return TypedResults.Json(
+                        new ErrorResponse(company.Message),
+                        ApiJsonSerializerContext.Default.ErrorResponse,
+                        statusCode: company.StatusCode);
+                }
+
+                throw;
+            }
         });
         endpoints.MapPost(AgentPaths.InstallerGitHub, async (
             GitHubWorkerUpdateImportRequest? request,

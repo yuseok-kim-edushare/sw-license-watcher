@@ -234,6 +234,8 @@ public sealed record ServerUpdateApplyRequest(string? Version = null);
 
 public sealed record ServerUpdateApplyResponse(string Version, string Message);
 
+public sealed record CompanySetupAddress(string ServerBaseUrl);
+
 public sealed record GitHubUpdateSourceResponse(
     bool Configured,
     string Owner,

@@ -166,6 +166,8 @@ internal static class ApiServiceCollectionExtensions
         services.AddSingleton<WorkerUpdatePinService>();
         services.AddSingleton<InstallerUpdatePinService>();
         services.AddSingleton<WorkerUpdatePackageStore>();
+        services.AddSingleton<CompanySetupAddressStore>();
+        services.AddSingleton<CompanySetupExporter>();
         services.AddHttpClient<GitHubReleaseClient>((sp, client) =>
         {
             var github = sp.GetRequiredService<IOptions<GitHubUpdateOptions>>().Value;

@@ -10,7 +10,7 @@ internal sealed class UninstallForm : Form
     private readonly Button _cancelWait;
     private CancellationTokenSource? _wait;
 
-    public UninstallForm(UninstallOrchestrator uninstall)
+    public UninstallForm(UninstallOrchestrator uninstall, string? payloadDirectory, string? sourceRepositoryUrl)
     {
         _uninstall = uninstall;
 
@@ -19,7 +19,7 @@ internal sealed class UninstallForm : Form
         MaximizeBox = false;
         MinimizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(520, 220);
+        ClientSize = new Size(520, 260);
         Font = new Font("Segoe UI", 9F);
 
         var intro = new Label
@@ -56,6 +56,7 @@ internal sealed class UninstallForm : Form
         _cancelWait.Click += (_, _) => _wait?.Cancel();
 
         Controls.AddRange(intro, _status, _start, _cancelWait);
+        SetupNotice.AddLinks(this, payloadDirectory, sourceRepositoryUrl, 20, 208);
         AcceptButton = _start;
     }
 

@@ -56,7 +56,7 @@ agent-watchdog/win-x64/
 
 버전 문자열은 에이전트 폴더의 `.version`에서 읽습니다. 새 릴리스로 다시 포장하면 그 버전이 Setup과 ARP 표시 버전에 들어갑니다.
 
-`/admin` **업데이트**에 설치 관리자 배포 기준이 있으면 그 버전의 Packager ZIP으로 회사 Setup.exe를 만듭니다. 기준이 없으면 받아 둔 Release ZIP을 그대로 씁니다. 이 기준은 Watchdog 핀과 별개이고, 직원 PC에 자동으로 깔리지 않습니다.
+`/admin` **업데이트**에 설치 관리자 배포 기준이 있고, 같은 화면의 **직원 PC가 접속할 서버 주소**를 저장하면 **회사 Setup.exe 받기**가 캐시된 Packager ZIP과 서버 `Security:AgentToken`으로 회사 설치본을 만듭니다. 그 실행 파일만 직원에게 줍니다. 주소는 직원 PC가 API에 접속할 HTTPS 이름입니다. 관리 화면을 연 이름과 다를 수 있으므로 여기에 적습니다. 이 기준은 Watchdog 핀과 별개이고, 직원 PC에 자동으로 깔리지 않습니다. 위의 `Packager.exe` 절차는 서버 화면을 쓰지 않을 때의 방법입니다.
 
 ## 3. USB · 그룹웨어 공지
 

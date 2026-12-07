@@ -8,6 +8,7 @@ namespace SwLicenseWatcher.Core;
 [JsonSerializable(typeof(InstalledSoftwareEntry))]
 [JsonSerializable(typeof(AgentHeartbeat))]
 [JsonSerializable(typeof(UpdateManifest))]
+[JsonSerializable(typeof(CompanySetupAddress))]
 [JsonSerializable(typeof(GitHubWorkerUpdateImportRequest))]
 [JsonSerializable(typeof(GitHubWorkerUpdateImportResponse))]
 [JsonSerializable(typeof(GitHubClientPackagesImportResponse))]

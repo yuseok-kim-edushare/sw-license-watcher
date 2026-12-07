@@ -35,6 +35,7 @@ public partial class App : IAsyncDisposable
     private PoliciesTab? _policiesTab;
     private UninstallTab? _uninstallTab;
     private UpdatesTab? _updatesTab;
+    private bool _showNotices;
 
     private IAdminTab? ActiveTab => _tabs.Active switch
     {

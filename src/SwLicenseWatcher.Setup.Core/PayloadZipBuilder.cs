@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text;
+using SwLicenseWatcher.Core;
 
 namespace SwLicenseWatcher.Setup.Core;
 
@@ -21,6 +22,7 @@ public static class PayloadZipBuilder
         using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
         {
             WriteEntry(archive, PayloadLayout.CompanyJson, Encoding.UTF8.GetBytes(CompanySettingsStore.Serialize(settings)));
+            WriteEntry(archive, PayloadLayout.ThirdPartyNoticesFileName, Encoding.UTF8.GetBytes(ThirdPartyNotices.Text));
             CopyFile(archive, setupUiExePath, PayloadLayout.SetupUiZipPath);
             CopyDirectory(archive, workerDirectory, PayloadLayout.WorkerRelative);
             CopyDirectory(archive, watchdogDirectory, PayloadLayout.WatchdogRelative);
@@ -36,6 +38,7 @@ public static class PayloadZipBuilder
         _ = CompanySettingsStore.Load(companyPath);
 
         var missing = new List<string>();
+        RequireFile(PayloadLayout.GetThirdPartyNoticesPath(payloadDirectory), missing);
         RequireFile(PayloadLayout.GetSetupUiPath(payloadDirectory), missing);
         RequireFile(PayloadLayout.GetWorkerExePath(payloadDirectory), missing);
         RequireFile(PayloadLayout.GetWatchdogExePath(payloadDirectory), missing);

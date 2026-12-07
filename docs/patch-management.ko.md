@@ -24,10 +24,10 @@ Watchdog는 매니페스트의 SHA-256을 확인한 뒤, `RequireAuthenticode`�
 
 ## 설치 관리자 배포 기준
 
-새 PC에 나눠 줄 Packager ZIP의 기준입니다. Worker 핀과 다른 행이고, 직원 PC에 자동으로 적용되지 않습니다.
+새 PC에 나눠 줄 회사 Setup.exe의 기준입니다. Worker 핀과 다른 행이고, 직원 PC에 자동으로 적용되지 않습니다.
 
 1. `/admin` **업데이트**에서 릴리스를 고르고 **Worker와 설치 관리자 가져오기**를 누릅니다. 설치 관리자만 따로 가져오지 않습니다. 해시가 맞으면 `Updates:GitHub:PackageDirectory`에 캐시하고 핀의 `PackageUrl`을 `https://<API>/api/updates/installer/package/{version}`으로 둡니다. 이 GET은 관리자 토큰이 있어야 합니다.
-2. 화면의 **캐시된 ZIP 받기**로 그 파일을 받은 뒤, [packager-setup.ko.md](packager-setup.ko.md)대로 회사 Setup.exe를 만듭니다.
+2. 화면의 **직원 PC가 접속할 서버 주소**에 에이전트가 접속할 HTTPS 주소를 넣고 **회사 Setup.exe 받기**를 누릅니다. 서버가 캐시된 Packager ZIP, 그 주소, `Security:AgentToken`으로 `SwLicenseWatcher-Setup.exe`를 만듭니다. 핀의 SHA-256은 캐시된 ZIP의 해시입니다. 직접 패키저를 실행하는 절차는 [packager-setup.ko.md](packager-setup.ko.md)에 있습니다.
 3. 클라이언트 서명을 켠 경우 위의 서명 순서로 설치용 실행 파일까지 서명한 뒤 해시를 다시 계산합니다. 서명에 실패하면 Worker 핀과 이 행을 바꾸지 않습니다.
 
 버전, 패키지 URL, SHA-256을 직접 저장할 수도 있습니다. 그 주소가 회사 HTTPS이면 IT가 그 ZIP을 받아 포장합니다.

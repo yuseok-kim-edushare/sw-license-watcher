@@ -9,6 +9,8 @@ internal static class AgentPaths
     internal const string WorkerGitHub = "/api/updates/worker/github";
     internal const string InstallerManifest = "/api/updates/installer/manifest";
     internal const string InstallerPackage = "/api/updates/installer/package";
+    internal const string InstallerCompanyBaseUrl = "/api/updates/installer/company-base-url";
+    internal const string InstallerSetup = "/api/updates/installer/setup";
     internal const string InstallerGitHub = "/api/updates/installer/github";
     internal const string ServerUpdate = "/api/updates/server";
     internal const string ServerUpdateGitHub = "/api/updates/server/github";
@@ -74,7 +76,13 @@ internal static class EndpointPolicies
             return HttpMethods.IsGet(httpMethod) | HttpMethods.IsPut(httpMethod);
         }
 
-        if (path.StartsWithSegments(AgentPaths.InstallerPackage, StringComparison.OrdinalIgnoreCase))
+        if (path.Equals(AgentPaths.InstallerCompanyBaseUrl, StringComparison.OrdinalIgnoreCase))
+        {
+            return HttpMethods.IsGet(httpMethod) | HttpMethods.IsPut(httpMethod);
+        }
+
+        if (path.StartsWithSegments(AgentPaths.InstallerPackage, StringComparison.OrdinalIgnoreCase) ||
+            path.StartsWithSegments(AgentPaths.InstallerSetup, StringComparison.OrdinalIgnoreCase))
         {
             return HttpMethods.IsGet(httpMethod);
         }

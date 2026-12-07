@@ -10,6 +10,7 @@ namespace SwLicenseWatcher.Api;
 [JsonSerializable(typeof(SchemaStatusResponse))]
 [JsonSerializable(typeof(SchemaApplyResponse))]
 [JsonSerializable(typeof(UpdateManifest))]
+[JsonSerializable(typeof(CompanySetupAddress))]
 [JsonSerializable(typeof(GitHubWorkerUpdateImportRequest))]
 [JsonSerializable(typeof(GitHubWorkerUpdateImportResponse))]
 [JsonSerializable(typeof(GitHubClientPackagesImportResponse))]

@@ -22,6 +22,10 @@ html, body {
   font: 14px/1.45 "Segoe UI", "Malgun Gothic", sans-serif;
 }
 
+a {
+  color: var(--accent);
+}
+
 .top {
   display: flex;
   align-items: flex-start;
@@ -294,6 +298,18 @@ body:has(.overlay) {
 }
 
 .drawer-head { justify-content: space-between; align-items: center; margin-bottom: 12px; }
+
+pre.notices {
+  margin: 0;
+  white-space: pre-wrap;
+  font: 12px/1.5 Consolas, "Malgun Gothic", monospace;
+}
+
+button.backdrop {
+  border: 0;
+  padding: 0;
+  border-radius: 0;
+}
 
 .drawer-class-wrap { margin-bottom: 12px; }
 

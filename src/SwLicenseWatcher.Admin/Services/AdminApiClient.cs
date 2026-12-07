@@ -209,12 +209,24 @@ public sealed class AdminApiClient(HttpClient http, IJSRuntime js)
             request,
             cancellationToken);
 
-    public Task DownloadInstallerPackageAsync(string version, CancellationToken cancellationToken = default)
+    public Task<CompanySetupAddress> GetCompanySetupAddressAsync(CancellationToken cancellationToken = default) =>
+        GetAsync<CompanySetupAddress>("/api/updates/installer/company-base-url", cancellationToken);
+
+    public Task<CompanySetupAddress> PutCompanySetupAddressAsync(
+        CompanySetupAddress request,
+        CancellationToken cancellationToken = default) =>
+        SendJsonAsync<CompanySetupAddress>(
+            HttpMethod.Put,
+            "/api/updates/installer/company-base-url",
+            request,
+            cancellationToken);
+
+    public Task DownloadCompanySetupAsync(string version, CancellationToken cancellationToken = default)
     {
         var normalized = WorkerUpdatePackageNames.NormalizeVersion(version);
         return DownloadFileAsync(
-            "/api/updates/installer/package/" + Uri.EscapeDataString(normalized),
-            WorkerUpdatePackageNames.PackagerZipFileName(normalized),
+            "/api/updates/installer/setup/" + Uri.EscapeDataString(normalized),
+            "SwLicenseWatcher-Setup.exe",
             cancellationToken);
     }
 

@@ -36,7 +36,15 @@
         }
         else
         {
-            <p class="meta">@_server.Owner/@_server.Repository</p>
+            var serverRepositoryUrl = RepositoryUrl(_server.Owner, _server.Repository);
+            if (serverRepositoryUrl is not null)
+            {
+                <p class="meta"><a href="@serverRepositoryUrl" target="_blank" rel="noopener noreferrer">@_server.Owner/@_server.Repository</a></p>
+            }
+            else
+            {
+                <p class="meta">@_server.Owner/@_server.Repository</p>
+            }
             <div class="form-grid">
                 <label>릴리스
                     <select @bind="_serverRelease">
@@ -74,7 +82,15 @@
     }
     else
     {
-        <p class="meta">@_githubOwner/@_githubRepository</p>
+        var clientRepositoryUrl = RepositoryUrl(_githubOwner, _githubRepository);
+        if (clientRepositoryUrl is not null)
+        {
+            <p class="meta"><a href="@clientRepositoryUrl" target="_blank" rel="noopener noreferrer">@_githubOwner/@_githubRepository</a></p>
+        }
+        else
+        {
+            <p class="meta">@_githubOwner/@_githubRepository</p>
+        }
         <div class="form-grid">
             <label>릴리스
                 <select @bind="_selectedRelease">
@@ -120,7 +136,7 @@
 
 <section class="card">
     <h2>설치 관리자 배포 기준</h2>
-    <p class="hint">IT가 회사 Setup.exe를 만들 때 기준으로 삼는 Packager ZIP입니다. Worker 핀과 다른 행이고, Watchdog는 이 핀을 읽지 않습니다. 직원 PC에 자동으로 깔리지 않습니다. 캐시된 ZIP은 관리자 토큰으로만 받습니다.</p>
+    <p class="hint">캐시된 Packager ZIP으로 회사 Setup.exe를 만듭니다. 아래 주소와 이 서버의 에이전트 키가 설치본에 들어가고, 직원에게는 그 EXE만 배포합니다. 핀의 해시와 패키지 URL은 캐시된 ZIP을 가리킵니다. Worker 핀과 다른 행이고, Watchdog는 이 핀을 읽지 않습니다.</p>
     @if (!string.IsNullOrEmpty(_installerError))
     {
         <p class="error">@_installerError</p>
@@ -138,11 +154,15 @@
         <label class="wide">패키지 URL (HTTPS)<input maxlength="2048" @bind="_installerPackageUrl" /></label>
         <label class="wide">SHA-256<input maxlength="64" @bind="_installerSha256" /></label>
         <label class="check"><input type="checkbox" @bind="_installerAuthenticode" />Authenticode 필수</label>
+        <label class="wide">직원 PC가 접속할 서버 주소 (HTTPS)
+            <input maxlength="2048" placeholder="https://license-watcher.회사.local" @bind="_companyBaseUrl" @bind:event="oninput" />
+        </label>
     </div>
     <div class="form-actions">
         <button type="button" class="primary" @onclick="SaveInstallerAsync">기준 저장</button>
         <button type="button" @onclick="ReloadInstallerAsync">다시 읽기</button>
-        <button type="button" disabled="@(string.IsNullOrWhiteSpace(_installerVersion))" @onclick="DownloadInstallerAsync">캐시된 ZIP 받기</button>
+        <button type="button" disabled="@(string.IsNullOrWhiteSpace(_companyBaseUrl) || _setupBusy)" @onclick="SaveCompanyBaseUrlAsync">주소 저장</button>
+        <button type="button" class="primary" disabled="@(!CanDownloadSetup())" @onclick="DownloadSetupAsync">회사 Setup.exe 받기</button>
     </div>
 </section>
 
@@ -176,6 +196,9 @@
     private bool _installerAuthenticode;
     private string _installerSaved = "";
     private string _installerError = "";
+    private string _companyBaseUrl = "";
+    private string _loadedCompanyBaseUrl = "";
+    private bool _setupBusy;
 
     public override async Task RefreshAsync()
     {
@@ -186,7 +209,7 @@
             Apply(await Api.GetWorkerUpdatePinAsync());
         }, message => Error = message);
         await RefreshGitHubAsync();
-        await RefreshInstallerAsync(clearSaved: true);
+        await RefreshInstallerAsync(clearSaved: true, preserveAddress: false);
         await RefreshServerAsync();
         if (succeeded)
         {
@@ -215,7 +238,7 @@
             _installerAuthenticode,
             InstallerDeploymentPin.StoredRollbackAfterMinutes))
         {
-            await RefreshInstallerAsync();
+            await RefreshInstallerAsync(preserveAddress: HasUnsavedCompanyBaseUrl());
         }
 
         await RefreshServerAsync();
@@ -408,9 +431,9 @@
         return $"{release.Version}{cached}{ready}";
     }
 
-    private Task ReloadInstallerAsync() => RefreshInstallerAsync(clearSaved: true);
+    private Task ReloadInstallerAsync() => RefreshInstallerAsync(clearSaved: true, preserveAddress: false);
 
-    private async Task RefreshInstallerAsync(bool clearSaved = false)
+    private async Task RefreshInstallerAsync(bool clearSaved = false, bool preserveAddress = false)
     {
         _installerError = "";
         if (clearSaved)
@@ -420,6 +443,13 @@
 
         await Requests.RunAsync(async () =>
         {
+            if (!preserveAddress)
+            {
+                var address = await Api.GetCompanySetupAddressAsync();
+                _loadedCompanyBaseUrl = address.ServerBaseUrl ?? "";
+                _companyBaseUrl = _loadedCompanyBaseUrl;
+            }
+
             var pin = await Api.GetInstallerDeploymentPinAsync();
             _installerChecked = true;
             if (pin is null)
@@ -452,17 +482,55 @@
             var saved = await Api.PutInstallerDeploymentPinAsync(request);
             ApplyInstaller(saved);
             _installerChecked = true;
-            _installerSaved = $"설치 관리자 배포 기준이 {saved.Version}으로 저장되었습니다. IT는 이 버전의 Packager ZIP으로 회사 Setup.exe를 만듭니다.";
+            _installerSaved = $"설치 관리자 배포 기준이 {saved.Version}으로 저장되었습니다. 직원 PC 주소를 저장한 뒤 회사 Setup.exe를 받습니다.";
         }, message => _installerError = message);
     }
 
-    private async Task DownloadInstallerAsync()
+    private async Task SaveCompanyBaseUrlAsync()
     {
         _installerError = "";
-        await Requests.RunAsync(
-            () => Api.DownloadInstallerPackageAsync(_installerVersion),
-            message => _installerError = message);
+        _installerSaved = "";
+        await Requests.RunAsync(async () =>
+        {
+            var saved = await Api.PutCompanySetupAddressAsync(new CompanySetupAddress(_companyBaseUrl.Trim()));
+            _loadedCompanyBaseUrl = saved.ServerBaseUrl;
+            _companyBaseUrl = saved.ServerBaseUrl;
+            _installerSaved = "직원 PC가 접속할 서버 주소를 저장했습니다.";
+        }, message => _installerError = message);
     }
+
+    private async Task DownloadSetupAsync()
+    {
+        _installerError = "";
+        _installerSaved = "";
+        _setupBusy = true;
+        try
+        {
+            await Requests.RunAsync(async () =>
+            {
+                var saved = await Api.PutCompanySetupAddressAsync(new CompanySetupAddress(_companyBaseUrl.Trim()));
+                _loadedCompanyBaseUrl = saved.ServerBaseUrl;
+                _companyBaseUrl = saved.ServerBaseUrl;
+                await Api.DownloadCompanySetupAsync(_installerVersion);
+                _installerSaved = $"{saved.ServerBaseUrl} 주소가 들어 있는 회사 Setup.exe를 받았습니다.";
+            }, message => _installerError = message);
+        }
+        finally
+        {
+            _setupBusy = false;
+        }
+    }
+
+    private bool CanDownloadSetup() =>
+        !_setupBusy &&
+        !string.IsNullOrWhiteSpace(_installerVersion) &&
+        !string.IsNullOrWhiteSpace(_companyBaseUrl);
+
+    private bool HasUnsavedCompanyBaseUrl() =>
+        !string.Equals(_loadedCompanyBaseUrl.Trim(), _companyBaseUrl.Trim(), StringComparison.Ordinal);
+
+    private static string? RepositoryUrl(string owner, string repository) =>
+        GitHubRepositoryLink.TryCreate(owner, repository, out var url) ? url : null;
 
     private void ApplyInstaller(UpdateManifest pin)
     {

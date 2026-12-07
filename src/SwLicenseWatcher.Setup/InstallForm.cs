@@ -89,6 +89,7 @@ internal sealed class InstallForm : Form
         _install.Click += async (_, _) => await InstallAsync();
 
         Controls.AddRange(intro, server, assetLabel, _assetCode, _preview, _status, _install);
+        SetupNotice.AddLinks(this, _payloadDirectory, _settings.SourceRepositoryUrl, 20, contentTop + 168);
         AcceptButton = _install;
         UpdatePreview();
     }

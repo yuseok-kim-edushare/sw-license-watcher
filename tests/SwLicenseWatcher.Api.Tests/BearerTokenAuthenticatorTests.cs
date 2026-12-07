@@ -137,6 +137,8 @@ public class BearerTokenAuthenticatorTests
         var security = RoleSeparated();
         const string manifest = "/api/updates/installer/manifest";
         const string package = "/api/updates/installer/package/1.2.3";
+        const string address = "/api/updates/installer/company-base-url";
+        const string setup = "/api/updates/installer/setup/1.2.3";
         const string github = "/api/updates/installer/github";
 
         Assert.False(BearerTokenAuthenticator.IsAuthorized("Bearer " + AgentToken, security, manifest, HttpMethods.Get));
@@ -146,6 +148,12 @@ public class BearerTokenAuthenticatorTests
         Assert.False(BearerTokenAuthenticator.IsAuthorized("Bearer " + AgentToken, security, package, HttpMethods.Get));
         Assert.True(BearerTokenAuthenticator.IsAuthorized("Bearer " + AdminToken, security, package, HttpMethods.Get));
         Assert.False(BearerTokenAuthenticator.IsAuthorized("Bearer " + AdminToken, security, package, HttpMethods.Post));
+        Assert.False(BearerTokenAuthenticator.IsAuthorized("Bearer " + AgentToken, security, address, HttpMethods.Get));
+        Assert.True(BearerTokenAuthenticator.IsAuthorized("Bearer " + AdminToken, security, address, HttpMethods.Get));
+        Assert.True(BearerTokenAuthenticator.IsAuthorized("Bearer " + AdminToken, security, address, HttpMethods.Put));
+        Assert.False(BearerTokenAuthenticator.IsAuthorized("Bearer " + AgentToken, security, setup, HttpMethods.Get));
+        Assert.True(BearerTokenAuthenticator.IsAuthorized("Bearer " + AdminToken, security, setup, HttpMethods.Get));
+        Assert.False(BearerTokenAuthenticator.IsAuthorized("Bearer " + AdminToken, security, setup, HttpMethods.Post));
         Assert.False(BearerTokenAuthenticator.IsAuthorized("Bearer " + AgentToken, security, github, HttpMethods.Post));
         Assert.False(BearerTokenAuthenticator.IsAuthorized("Bearer " + AdminToken, security, github, HttpMethods.Get));
         Assert.True(BearerTokenAuthenticator.IsAuthorized("Bearer " + AdminToken, security, github, HttpMethods.Post));

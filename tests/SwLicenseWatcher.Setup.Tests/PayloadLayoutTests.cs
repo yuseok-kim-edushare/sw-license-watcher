@@ -34,6 +34,7 @@ public class PayloadLayoutTests
         Assert.Equal(settings.ServerBaseUrl, loaded.ServerBaseUrl);
         Assert.Equal(settings.AgentToken, loaded.AgentToken);
         Assert.Equal("1.2.3", loaded.Version);
+        Assert.Contains("BouncyCastle.Cryptography", File.ReadAllText(PayloadLayout.GetThirdPartyNoticesPath(extracted)), StringComparison.Ordinal);
         Assert.True(File.Exists(PayloadLayout.GetSetupUiPath(extracted)));
         Assert.True(File.Exists(PayloadLayout.GetWorkerExePath(extracted)));
         Assert.True(File.Exists(PayloadLayout.GetWatchdogExePath(extracted)));

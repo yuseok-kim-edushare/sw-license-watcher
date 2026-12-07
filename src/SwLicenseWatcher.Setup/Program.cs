@@ -65,7 +65,7 @@ internal static class Program
                 new InstalledDeviceCodeReader(),
                 setup,
                 new MldsaUninstallProofFactory());
-            Application.Run(new UninstallForm(uninstall));
+            Application.Run(new UninstallForm(uninstall, payloadDirectory, settings.SourceRepositoryUrl));
         }
         else
         {

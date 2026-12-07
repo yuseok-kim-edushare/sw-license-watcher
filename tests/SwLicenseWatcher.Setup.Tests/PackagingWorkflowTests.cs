@@ -76,7 +76,8 @@ public class PackagingWorkflowTests
             string setupUiPath,
             string workerDirectory,
             string watchdogDirectory,
-            string outputExePath)
+            string outputExePath,
+            string? sourceRepositoryUrl = null)
         {
             Request = (launcherStubPath, setupUiPath, workerDirectory, watchdogDirectory, outputExePath);
         }

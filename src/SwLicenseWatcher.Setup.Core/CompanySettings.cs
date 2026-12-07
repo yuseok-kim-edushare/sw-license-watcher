@@ -7,4 +7,6 @@ public sealed class CompanySettings
     public string AgentToken { get; set; } = string.Empty;
 
     public string Version { get; set; } = string.Empty;
+
+    public string SourceRepositoryUrl { get; set; } = string.Empty;
 }

@@ -34,6 +34,8 @@ public class PublicPathsTests
     [InlineData("/api/updates/worker/packages/1.2.3")]
     [InlineData("/api/updates/installer/manifest")]
     [InlineData("/api/updates/installer/package/1.2.3")]
+    [InlineData("/api/updates/installer/company-base-url")]
+    [InlineData("/api/updates/installer/setup/1.2.3")]
     [InlineData("/api/updates/installer/github")]
     [InlineData("/api/admin")]
     [InlineData("/adminfoo")]
