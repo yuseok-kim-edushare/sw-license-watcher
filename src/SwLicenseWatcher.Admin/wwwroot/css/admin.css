@@ -255,6 +255,8 @@ table.data tbody tr:hover { background: var(--row); }
 
 .row-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 td.removal { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+td.removal .error { margin: 0; }
+h2.removal-reports { margin-top: 16px; }
 button.dangerish:hover:not(:disabled) { color: var(--danger); border-color: var(--danger); }
 
 .linkish {

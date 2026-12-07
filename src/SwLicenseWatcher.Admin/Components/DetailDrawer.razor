@@ -133,9 +133,13 @@
                                         {
                                             <button type="button" disabled="@(_removalBusy || active is not null)" @onclick="@(() => RequestRemovalAsync(detail, row))">프로그램 제거</button>
                                         }
-                                        @if (removal is { ResultMessage: { Length: > 0 } message } && removal.Status is not SoftwareRemovalGrant.Pending and not SoftwareRemovalGrant.Running)
+                                        @if (removal is not null && IsReportedRemoval(removal.Status))
                                         {
-                                            <span class="meta">@message</span>
+                                            <span class="@RemovalStatusClass(removal.Status)">@RemovalStatusLabel(removal.Status)</span>
+                                            @if (!string.IsNullOrWhiteSpace(removal.ResultMessage))
+                                            {
+                                                <span class="meta">@removal.ResultMessage</span>
+                                            }
                                         }
                                     </td>
                                 </tr>
@@ -143,6 +147,26 @@
                         }
                     </tbody>
                 </table>
+                @if (RemovalReports(detail.InstalledSoftware, detail.SoftwareRemovals) is { Count: > 0 } reports)
+                {
+                    <h2 class="removal-reports">제거 결과</h2>
+                    <p class="meta">설치 목록에서 빠진 항목의 성공·실패입니다.</p>
+                    <table class="data">
+                        <thead><tr><th>이름</th><th>결과</th><th>버전</th><th>요청</th><th>내용</th></tr></thead>
+                        <tbody>
+                            @foreach (var item in reports)
+                            {
+                                <tr>
+                                    <td>@Dash(item.Name)</td>
+                                    <td><span class="@RemovalStatusClass(item.Status)">@RemovalStatusLabel(item.Status)</span></td>
+                                    <td>@Dash(item.Version)</td>
+                                    <td>@FormatTime(item.RequestedAtUtc)</td>
+                                    <td>@Dash(item.ResultMessage)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
             }
             else if (_kind == "software")
             {
@@ -620,6 +644,8 @@
         }
     }
 
+    internal const int RemovalReportLimit = 20;
+
     internal static string RemovalModeLabel(string? mode) => mode switch
     {
         SoftwareRemovalModes.Visible => "사용자 화면에 표시",
@@ -627,6 +653,44 @@
         SoftwareRemovalModes.None => "제거 불가",
         _ => "에이전트 업데이트 필요"
     };
+
+    internal static string RemovalStatusLabel(string? status) => status switch
+    {
+        SoftwareRemovalGrant.Succeeded => "성공",
+        SoftwareRemovalGrant.Failed => "실패",
+        SoftwareRemovalGrant.Cancelled => "취소",
+        SoftwareRemovalGrant.Expired => "만료",
+        SoftwareRemovalGrant.Pending => "대기",
+        SoftwareRemovalGrant.Running => "실행 중",
+        _ => "알 수 없음"
+    };
+
+    internal static string RemovalStatusClass(string? status) => status switch
+    {
+        SoftwareRemovalGrant.Succeeded => "ok",
+        SoftwareRemovalGrant.Failed => "error",
+        SoftwareRemovalGrant.Cancelled or SoftwareRemovalGrant.Expired => "warn",
+        _ => "meta"
+    };
+
+    internal static bool IsReportedRemoval(string? status) =>
+        SoftwareRemovalGrant.IsTerminalResult(status) || status == SoftwareRemovalGrant.Expired;
+
+    internal static IReadOnlyList<SoftwareRemovalSummary> RemovalReports(
+        IReadOnlyList<InstalledSoftwareEntry> installed,
+        IReadOnlyList<SoftwareRemovalSummary>? removals)
+    {
+        if (removals is null || removals.Count == 0)
+        {
+            return [];
+        }
+
+        return removals
+            .Where(item => IsReportedRemoval(item.Status))
+            .Where(item => !installed.Any(row => SameInstall(item, row)))
+            .Take(RemovalReportLimit)
+            .ToArray();
+    }
 
     private static SoftwareRemovalSummary? LatestRemoval(DeviceDetail detail, InstalledSoftwareEntry row) =>
         detail.SoftwareRemovals?.FirstOrDefault(item => SameInstall(item, row));

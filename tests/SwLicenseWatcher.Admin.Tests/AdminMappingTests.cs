@@ -182,4 +182,39 @@ public class AdminMappingTests
     {
         Assert.Equal(label, SwLicenseWatcher.Admin.Components.DetailDrawer.RemovalModeLabel(mode));
     }
+
+    [Theory]
+    [InlineData(SoftwareRemovalGrant.Succeeded, "성공")]
+    [InlineData(SoftwareRemovalGrant.Failed, "실패")]
+    [InlineData(SoftwareRemovalGrant.Cancelled, "취소")]
+    [InlineData(SoftwareRemovalGrant.Expired, "만료")]
+    public void Removal_status_label_reports_success_and_failure(string status, string label)
+    {
+        Assert.Equal(label, SwLicenseWatcher.Admin.Components.DetailDrawer.RemovalStatusLabel(status));
+    }
+
+    [Fact]
+    public void Removal_reports_keep_outcomes_after_the_install_leaves_inventory()
+    {
+        var stayed = Install("남는 프로그램", "stay-key");
+        var gone = Removal(8, "지운 프로그램", "gone-key", SoftwareRemovalGrant.Succeeded, null);
+        var failed = Removal(7, "남는 프로그램", "stay-key", SoftwareRemovalGrant.Failed, "exit 1603");
+        var waiting = Removal(6, "대기 프로그램", "wait-key", SoftwareRemovalGrant.Pending, null);
+
+        var reports = SwLicenseWatcher.Admin.Components.DetailDrawer.RemovalReports([stayed], [failed, gone, waiting]);
+
+        var report = Assert.Single(reports);
+        Assert.Equal(gone.Id, report.Id);
+    }
+
+    private static InstalledSoftwareEntry Install(string name, string productKey) =>
+        new(name, "1.0", "게시자", null, "Machine", "registry", ProductKey: productKey, RegistryView: "64");
+
+    private static SoftwareRemovalSummary Removal(
+        long id,
+        string name,
+        string productKey,
+        string status,
+        string? message) =>
+        new(id, productKey, "64", "Machine", name, "1.0", "게시자", SoftwareRemovalModes.Visible, status, message, DateTimeOffset.UnixEpoch);
 }
