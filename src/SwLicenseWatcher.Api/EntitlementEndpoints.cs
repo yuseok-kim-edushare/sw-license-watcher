@@ -36,7 +36,7 @@ internal static class EntitlementEndpoints
             {
                 return InventoryCsv.File(
                     "entitlements.csv",
-                    ["Id", "Name", "Quantity", "CompanyCount", "InstalledCount", "Gap", "Patterns", "UpdatedAtUtc"],
+                    ["Id", "Name", "GrantKind", "Quantity", "PcsPerLicense", "AllowMultipleVersions", "PcCapacity", "CompanyCount", "InstalledCount", "SeatCount", "SeatGap", "UnseatedCount", "DeviceOverage", "VersionOverage", "Patterns", "Seats", "UpdatedAtUtc"],
                     items.Select(EntitlementCsvRow));
             }
 
@@ -65,12 +65,28 @@ internal static class EntitlementEndpoints
                 return Results.BadRequest("replacingEntitlementId must be a positive entitlement id.");
             }
 
-            if (!SoftwareEntitlementValidator.TryValidate(new SoftwareEntitlementWriteRequest(request.Name, request.Quantity, request.Patterns), out var validationError))
+            if (!SoftwareEntitlementValidator.TryValidate(
+                    new SoftwareEntitlementWriteRequest(
+                        request.Name,
+                        request.Quantity,
+                        request.Patterns,
+                        request.PcsPerLicense,
+                        request.AllowMultipleVersions,
+                        request.GrantKind,
+                        request.Seats),
+                    out var validationError))
             {
                 return Results.BadRequest(validationError);
             }
 
-            return Results.Ok(await store.PreviewAsync(request, cancellationToken));
+            try
+            {
+                return Results.Ok(await store.PreviewAsync(request, cancellationToken));
+            }
+            catch (EntitlementSeatException exception)
+            {
+                return Results.BadRequest(exception.Message);
+            }
         });
         endpoints.MapPost("/api/entitlements", async (
             SoftwareEntitlementWriteRequest request,
@@ -82,8 +98,15 @@ internal static class EntitlementEndpoints
                 return Results.BadRequest(validationError);
             }
 
-            var created = await store.CreateAsync(request, cancellationToken);
-            return Results.Created($"/api/entitlements/{created.Id}", created);
+            try
+            {
+                var created = await store.CreateAsync(request, cancellationToken);
+                return Results.Created($"/api/entitlements/{created.Id}", created);
+            }
+            catch (EntitlementSeatException exception)
+            {
+                return Results.BadRequest(exception.Message);
+            }
         });
         endpoints.MapPut("/api/entitlements/{id:long}", async (
             long id,
@@ -96,8 +119,15 @@ internal static class EntitlementEndpoints
                 return Results.BadRequest(validationError);
             }
 
-            var updated = await store.UpdateAsync(id, request, cancellationToken);
-            return updated is null ? Results.NotFound() : Results.Ok(updated);
+            try
+            {
+                var updated = await store.UpdateAsync(id, request, cancellationToken);
+                return updated is null ? Results.NotFound() : Results.Ok(updated);
+            }
+            catch (EntitlementSeatException exception)
+            {
+                return Results.BadRequest(exception.Message);
+            }
         });
         endpoints.MapDelete("/api/entitlements/{id:long}", async (
             long id,
@@ -111,11 +141,20 @@ internal static class EntitlementEndpoints
     [
         entry.Id.ToString(CultureInfo.InvariantCulture),
         entry.Name,
+        entry.GrantKind,
         entry.Quantity.ToString(CultureInfo.InvariantCulture),
+        entry.PcsPerLicense.ToString(CultureInfo.InvariantCulture),
+        entry.AllowMultipleVersions ? "true" : "false",
+        entry.PcCapacity.ToString(CultureInfo.InvariantCulture),
         entry.CompanyCount.ToString(CultureInfo.InvariantCulture),
         entry.InstalledCount.ToString(CultureInfo.InvariantCulture),
-        entry.Gap.ToString(CultureInfo.InvariantCulture),
+        entry.SeatCount.ToString(CultureInfo.InvariantCulture),
+        entry.SeatGap.ToString(CultureInfo.InvariantCulture),
+        entry.UnseatedCount.ToString(CultureInfo.InvariantCulture),
+        entry.DeviceOverage.ToString(CultureInfo.InvariantCulture),
+        entry.VersionOverage.ToString(CultureInfo.InvariantCulture),
         string.Join("; ", entry.Patterns.Select(FormatPattern)),
+        string.Join("; ", entry.Seats.Select(FormatSeat)),
         InventoryCsv.Format(entry.UpdatedAtUtc)
     ];
 
@@ -133,5 +172,11 @@ internal static class EntitlementEndpoints
         }
 
         return string.Join(" | ", parts);
+    }
+
+    private static string FormatSeat(SoftwareEntitlementSeat seat)
+    {
+        var codes = string.Join(",", seat.Pcs.Select(pc => pc.DeviceCode));
+        return string.IsNullOrWhiteSpace(seat.HolderName) ? codes : $"{seat.HolderName}:{codes}";
     }
 }

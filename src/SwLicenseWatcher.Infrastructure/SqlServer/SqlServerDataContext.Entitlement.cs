@@ -60,12 +60,18 @@ public sealed partial class RelationalDataContext
             UPDATE {Name(options.SchemaName, entitlement.TableName)}
             SET {Name(entitlement.NameColumn)} = @name,
                 {Name(entitlement.QuantityColumn)} = @quantity,
+                {Name(entitlement.PcsPerLicenseColumn)} = @pcsPerLicense,
+                {Name(entitlement.AllowMultipleVersionsColumn)} = @allowMultipleVersions,
+                {Name(entitlement.GrantKindColumn)} = @grantKind,
                 {Name(entitlement.UpdatedAtUtcColumn)} = @updatedAt
             WHERE {Name(entitlement.PrimaryKeyColumn)} = @id;
             """,
             [
                 ("@name", name),
                 ("@quantity", request.Quantity),
+                ("@pcsPerLicense", request.PcsPerLicense),
+                ("@allowMultipleVersions", request.AllowMultipleVersions),
+                ("@grantKind", EntitlementGrantKinds.TryParse(request.GrantKind, out var grantKind) ? grantKind : request.GrantKind),
                 ("@updatedAt", updatedAt),
                 ("@id", id)
             ],
@@ -77,6 +83,7 @@ public sealed partial class RelationalDataContext
         }
 
         await ReplaceEntitlementPatternsAsync(connection, transaction, pattern, id, patterns, cancellationToken);
+        await ReplaceEntitlementSeatsAsync(connection, transaction, id, await ResolveSeatInputsAsync(connection, transaction, request, cancellationToken), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return await GetEntitlementAsync(id, cancellationToken);
     }
@@ -111,21 +118,41 @@ public sealed partial class RelationalDataContext
         var patterns = NormalizeEntitlementPatterns(new SoftwareEntitlementWriteRequest(
             request.Name,
             request.Quantity,
-            request.Patterns));
-        var coverage = SoftwareEntitlementMath.Cover(patterns, installs);
+            request.Patterns,
+            request.PcsPerLicense,
+            request.AllowMultipleVersions,
+            request.GrantKind,
+            request.Seats));
+        var allowMultipleVersions = request.AllowMultipleVersions ?? false;
+        var pcsPerLicense = request.PcsPerLicense ?? 1;
+        var seats = await ResolveSeatInputsAsync(connection, null, new SoftwareEntitlementWriteRequest(
+            request.Name, request.Quantity, request.Patterns, request.PcsPerLicense, request.AllowMultipleVersions, request.GrantKind, request.Seats), cancellationToken);
+        var coverage = SoftwareEntitlementMath.Cover(patterns, installs, allowMultipleVersions);
+        var assignment = SoftwareEntitlementMath.Assign(
+            coverage.InstalledPcs,
+            seats,
+            request.Quantity ?? 0,
+            pcsPerLicense,
+            string.Equals(request.GrantKind, EntitlementGrantKinds.User, StringComparison.OrdinalIgnoreCase));
         var others = new List<(string Name, IReadOnlySet<long> Pcs)>(definitions.Count);
         foreach (var definition in definitions)
         {
-            others.Add((definition.Name, SoftwareEntitlementMath.Cover(definition.Patterns, installs).InstalledPcs));
+            others.Add((definition.Name, SoftwareEntitlementMath.Cover(definition.Patterns, installs, definition.AllowMultipleVersions).InstalledPcs));
         }
 
         var overlap = SoftwareEntitlementMath.Overlap(coverage.InstalledPcs, others);
         return new SoftwareEntitlementPreviewResponse(
             coverage.CompanyCount,
             coverage.InstalledCount,
-            SoftwareEntitlementMath.Gap(coverage.InstalledCount, request.Quantity ?? 0),
+            assignment.SeatCount,
+            assignment.SeatGap,
+            assignment.UnseatedCount,
+            assignment.DeviceOverage,
+            coverage.VersionOverage,
+            SoftwareEntitlementMath.PcCapacity(request.Quantity ?? 0, pcsPerLicense),
             overlap.DeviceCount,
-            overlap.Names);
+            overlap.Names,
+            assignment.DuplicateHolders);
     }
 
     private async Task<long> InsertEntitlementAsync(
@@ -144,14 +171,18 @@ public sealed partial class RelationalDataContext
             transaction,
             InsertReturningId(
                 Name(options.SchemaName, entitlement.TableName),
-                $"{Name(entitlement.NameColumn)}, {Name(entitlement.QuantityColumn)}, {Name(entitlement.UpdatedAtUtcColumn)}",
-                "@name, @quantity, @updatedAt",
+                $"{Name(entitlement.NameColumn)}, {Name(entitlement.QuantityColumn)}, {Name(entitlement.PcsPerLicenseColumn)}, {Name(entitlement.AllowMultipleVersionsColumn)}, {Name(entitlement.GrantKindColumn)}, {Name(entitlement.UpdatedAtUtcColumn)}",
+                "@name, @quantity, @pcsPerLicense, @allowMultipleVersions, @grantKind, @updatedAt",
                 entitlement.PrimaryKeyColumn),
             cancellationToken,
             ("@name", request.Name!.Trim()),
             ("@quantity", request.Quantity),
+            ("@pcsPerLicense", request.PcsPerLicense),
+            ("@allowMultipleVersions", request.AllowMultipleVersions),
+            ("@grantKind", EntitlementGrantKinds.TryParse(request.GrantKind, out var grantKind) ? grantKind : EntitlementGrantKinds.Device),
             ("@updatedAt", updatedAt));
         await ReplaceEntitlementPatternsAsync(connection, transaction, pattern, id, patterns, cancellationToken);
+        await ReplaceEntitlementSeatsAsync(connection, transaction, id, await ResolveSeatInputsAsync(connection, transaction, request, cancellationToken), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return id;
     }
@@ -165,15 +196,33 @@ public sealed partial class RelationalDataContext
         var entries = new List<SoftwareEntitlementEntry>(definitions.Count);
         foreach (var definition in definitions)
         {
-            var coverage = SoftwareEntitlementMath.Cover(definition.Patterns, installs);
+            var coverage = SoftwareEntitlementMath.Cover(definition.Patterns, installs, definition.AllowMultipleVersions);
+            var inputs = definition.Seats
+                .Select(seat => new EntitlementSeatInput(seat.HolderName, seat.Pcs.Select(pc => pc.PcId).ToArray()))
+                .ToArray();
+            var assignment = SoftwareEntitlementMath.Assign(
+                coverage.InstalledPcs,
+                inputs,
+                definition.Quantity,
+                definition.PcsPerLicense,
+                definition.GrantKind == EntitlementGrantKinds.User);
             entries.Add(new SoftwareEntitlementEntry(
                 definition.Id,
                 definition.Name,
                 definition.Quantity,
+                definition.GrantKind,
+                definition.PcsPerLicense,
+                definition.AllowMultipleVersions,
+                SoftwareEntitlementMath.PcCapacity(definition.Quantity, definition.PcsPerLicense),
                 definition.Patterns,
+                definition.Seats,
                 coverage.CompanyCount,
                 coverage.InstalledCount,
-                SoftwareEntitlementMath.Gap(coverage.InstalledCount, definition.Quantity),
+                assignment.SeatCount,
+                assignment.SeatGap,
+                assignment.UnseatedCount,
+                assignment.DeviceOverage,
+                coverage.VersionOverage,
                 definition.UpdatedAtUtc));
         }
 
@@ -189,7 +238,9 @@ public sealed partial class RelationalDataContext
         var definitions = new List<EntitlementDefinition>();
         var sql = $"""
             SELECT {Name(entitlement.PrimaryKeyColumn)}, {Name(entitlement.NameColumn)},
-                   {Name(entitlement.QuantityColumn)}, {Name(entitlement.UpdatedAtUtcColumn)}
+                   {Name(entitlement.QuantityColumn)}, {Name(entitlement.PcsPerLicenseColumn)},
+                   {Name(entitlement.AllowMultipleVersionsColumn)}, {Name(entitlement.GrantKindColumn)},
+                   {Name(entitlement.UpdatedAtUtcColumn)}
             FROM {Name(options.SchemaName, entitlement.TableName)}
             ORDER BY {Name(entitlement.PrimaryKeyColumn)};
             """;
@@ -202,10 +253,15 @@ public sealed partial class RelationalDataContext
                     reader.GetInt64(0),
                     reader.GetString(1),
                     ReadInt32(reader, entitlement.QuantityColumn),
+                    ReadInt32(reader, entitlement.PcsPerLicenseColumn),
+                    reader.GetBoolean(reader.GetOrdinal(entitlement.AllowMultipleVersionsColumn)),
+                    reader.GetString(reader.GetOrdinal(entitlement.GrantKindColumn)),
                     ReadDateTimeOffset(reader, reader.GetOrdinal(entitlement.UpdatedAtUtcColumn)),
                     []));
             }
         }
+
+        await ReadEntitlementSeatsAsync(connection, definitions, cancellationToken);
 
         var patternSql = $"""
             SELECT {Name(pattern.EntitlementForeignKeyColumn)}, {Name(pattern.ProductNameColumn)},
@@ -391,7 +447,12 @@ public sealed partial class RelationalDataContext
         entry.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ||
         entry.Patterns.Any(pattern =>
             pattern.ProductName.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-            (pattern.Publisher?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false));
+            (pattern.Publisher?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)) ||
+        entry.Seats.Any(seat =>
+            (seat.HolderName?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false) ||
+            seat.Pcs.Any(pc =>
+                pc.DeviceCode.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                pc.HostName.Contains(term, StringComparison.OrdinalIgnoreCase)));
 
     private static IEnumerable<SoftwareEntitlementEntry> SortEntitlements(
         List<SoftwareEntitlementEntry> items,
@@ -403,15 +464,27 @@ public sealed partial class RelationalDataContext
             AdminListSort.Quantity => descending
                 ? items.OrderByDescending(item => item.Quantity)
                 : items.OrderBy(item => item.Quantity),
+            AdminListSort.PcsPerLicense => descending
+                ? items.OrderByDescending(item => item.PcsPerLicense)
+                : items.OrderBy(item => item.PcsPerLicense),
+            AdminListSort.VersionOverage => descending
+                ? items.OrderByDescending(item => item.VersionOverage)
+                : items.OrderBy(item => item.VersionOverage),
             AdminListSort.CompanyCount => descending
                 ? items.OrderByDescending(item => item.CompanyCount)
                 : items.OrderBy(item => item.CompanyCount),
             AdminListSort.InstalledCount => descending
                 ? items.OrderByDescending(item => item.InstalledCount)
                 : items.OrderBy(item => item.InstalledCount),
-            AdminListSort.Gap => descending
-                ? items.OrderByDescending(item => item.Gap)
-                : items.OrderBy(item => item.Gap),
+            AdminListSort.SeatCount => descending
+                ? items.OrderByDescending(item => item.SeatCount)
+                : items.OrderBy(item => item.SeatCount),
+            AdminListSort.UnseatedCount => descending
+                ? items.OrderByDescending(item => item.UnseatedCount)
+                : items.OrderBy(item => item.UnseatedCount),
+            AdminListSort.DeviceOverage => descending
+                ? items.OrderByDescending(item => item.DeviceOverage)
+                : items.OrderBy(item => item.DeviceOverage),
             AdminListSort.UpdatedAtUtc => descending
                 ? items.OrderByDescending(item => item.UpdatedAtUtc)
                 : items.OrderBy(item => item.UpdatedAtUtc),
@@ -426,6 +499,9 @@ public sealed partial class RelationalDataContext
         long id,
         string name,
         int quantity,
+        int pcsPerLicense,
+        bool allowMultipleVersions,
+        string grantKind,
         DateTimeOffset updatedAtUtc,
         List<SoftwareEntitlementPattern> patterns)
     {
@@ -435,8 +511,231 @@ public sealed partial class RelationalDataContext
 
         public int Quantity { get; } = quantity;
 
+        public int PcsPerLicense { get; } = pcsPerLicense;
+
+        public bool AllowMultipleVersions { get; } = allowMultipleVersions;
+
+        public string GrantKind { get; } = grantKind;
+
         public DateTimeOffset UpdatedAtUtc { get; } = updatedAtUtc;
 
         public List<SoftwareEntitlementPattern> Patterns { get; } = patterns;
+
+        public List<SoftwareEntitlementSeat> Seats { get; } = [];
+    }
+
+    private async Task<List<EntitlementSeatInput>> ResolveSeatInputsAsync(
+        DbConnection connection,
+        DbTransaction? transaction,
+        SoftwareEntitlementWriteRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!EntitlementGrantKinds.TryParse(request.GrantKind, out var grantKind))
+        {
+            throw new EntitlementSeatException("The entitlement grant is device or user.");
+        }
+
+        var seats = request.Seats ?? [];
+        if (seats.Count == 0)
+        {
+            return [];
+        }
+
+        var normalized = new List<(string? Holder, List<string> Codes)>(seats.Count);
+        foreach (var seat in seats)
+        {
+            var codes = new List<string>();
+            foreach (var code in seat.DeviceCodes ?? [])
+            {
+                if (!string.IsNullOrWhiteSpace(code))
+                {
+                    codes.Add(code.Trim());
+                }
+            }
+
+            var holder = grantKind == EntitlementGrantKinds.User ? seat.HolderName?.Trim() : null;
+            normalized.Add((holder, codes));
+        }
+
+        var wanted = normalized.SelectMany(seat => seat.Codes).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var found = await ReadCurrentPcsByDeviceCodeAsync(connection, transaction, wanted, cancellationToken);
+        var inputs = new List<EntitlementSeatInput>(normalized.Count);
+        foreach (var seat in normalized)
+        {
+            var ids = new List<long>(seat.Codes.Count);
+            foreach (var code in seat.Codes)
+            {
+                if (!found.TryGetValue(code, out var hits) || hits.Count == 0)
+                {
+                    throw new EntitlementSeatException($"Device code '{code}' is not a current PC.");
+                }
+
+                if (hits.Count > 1)
+                {
+                    throw new EntitlementSeatException($"Device code '{code}' matches more than one current PC.");
+                }
+
+                ids.Add(hits[0]);
+            }
+
+            inputs.Add(new EntitlementSeatInput(seat.Holder, ids));
+        }
+
+        return inputs;
+    }
+
+    private async Task<Dictionary<string, List<long>>> ReadCurrentPcsByDeviceCodeAsync(
+        DbConnection connection,
+        DbTransaction? transaction,
+        IReadOnlyList<string> deviceCodes,
+        CancellationToken cancellationToken)
+    {
+        var found = new Dictionary<string, List<long>>(StringComparer.OrdinalIgnoreCase);
+        if (deviceCodes.Count == 0)
+        {
+            return found;
+        }
+
+        var pc = options.PcTable;
+        for (var offset = 0; offset < deviceCodes.Count; offset += 80)
+        {
+            var count = Math.Min(80, deviceCodes.Count - offset);
+            var parameters = new (string Name, object? Value)[count];
+            var names = new string[count];
+            for (var i = 0; i < count; i++)
+            {
+                names[i] = "@code" + i;
+                parameters[i] = (names[i], deviceCodes[offset + i]);
+            }
+
+            var sql = $"""
+                SELECT {Name(pc.PrimaryKeyColumn)}, {Name(pc.DeviceCodeColumn)}
+                FROM {Name(options.SchemaName, pc.TableName)} AS p
+                WHERE {CurrentInstallationSql("p")}
+                  AND {Name(pc.DeviceCodeColumn)} IN ({string.Join(", ", names)});
+                """;
+            await using var command = CreateCommand(connection, transaction, sql);
+            Bind(command, parameters);
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                var code = reader.GetString(1);
+                if (!found.TryGetValue(code, out var ids))
+                {
+                    ids = [];
+                    found[code] = ids;
+                }
+
+                ids.Add(reader.GetInt64(0));
+            }
+        }
+
+        return found;
+    }
+
+    private async Task ReplaceEntitlementSeatsAsync(
+        DbConnection connection,
+        DbTransaction transaction,
+        long entitlementId,
+        IReadOnlyList<EntitlementSeatInput> seats,
+        CancellationToken cancellationToken)
+    {
+        var seat = options.SoftwareEntitlementSeatTable;
+        var seatPc = options.SoftwareEntitlementSeatPcTable;
+        await ExecuteAsync(
+            connection,
+            transaction,
+            $"""
+            DELETE FROM {Name(options.SchemaName, seat.TableName)}
+            WHERE {Name(seat.EntitlementForeignKeyColumn)} = @id;
+            """,
+            [("@id", entitlementId)],
+            cancellationToken);
+        foreach (var item in seats)
+        {
+            var seatId = await ExecuteInsertReturningIdAsync(
+                connection,
+                transaction,
+                InsertReturningId(
+                    Name(options.SchemaName, seat.TableName),
+                    $"{Name(seat.EntitlementForeignKeyColumn)}, {Name(seat.HolderNameColumn)}",
+                    "@entitlementId, @holder",
+                    seat.PrimaryKeyColumn),
+                cancellationToken,
+                ("@entitlementId", entitlementId),
+                ("@holder", DbValue(item.HolderName)));
+            foreach (var pcId in item.PcIds)
+            {
+                await ExecuteAsync(
+                    connection,
+                    transaction,
+                    $"""
+                    INSERT INTO {Name(options.SchemaName, seatPc.TableName)}
+                        ({Name(seatPc.SeatForeignKeyColumn)}, {Name(seatPc.PcForeignKeyColumn)})
+                    VALUES (@seatId, @pcId);
+                    """,
+                    [("@seatId", seatId), ("@pcId", pcId)],
+                    cancellationToken);
+            }
+        }
+    }
+
+    private async Task ReadEntitlementSeatsAsync(
+        DbConnection connection,
+        List<EntitlementDefinition> definitions,
+        CancellationToken cancellationToken)
+    {
+        if (definitions.Count == 0)
+        {
+            return;
+        }
+
+        var seat = options.SoftwareEntitlementSeatTable;
+        var seatPc = options.SoftwareEntitlementSeatPcTable;
+        var pc = options.PcTable;
+        var sql = $"""
+            SELECT s.{Name(seat.PrimaryKeyColumn)}, s.{Name(seat.EntitlementForeignKeyColumn)}, s.{Name(seat.HolderNameColumn)},
+                   sp.{Name(seatPc.PcForeignKeyColumn)}, p.{Name(pc.DeviceCodeColumn)}, p.{Name(pc.HostNameColumn)},
+                   p.{Name(pc.SupersededAtUtcColumn)}
+            FROM {Name(options.SchemaName, seat.TableName)} AS s
+            LEFT JOIN {Name(options.SchemaName, seatPc.TableName)} AS sp
+                ON sp.{Name(seatPc.SeatForeignKeyColumn)} = s.{Name(seat.PrimaryKeyColumn)}
+            LEFT JOIN {Name(options.SchemaName, pc.TableName)} AS p
+                ON p.{Name(pc.PrimaryKeyColumn)} = sp.{Name(seatPc.PcForeignKeyColumn)}
+            ORDER BY s.{Name(seat.PrimaryKeyColumn)}, sp.{Name(seatPc.PrimaryKeyColumn)};
+            """;
+        var byEntitlement = definitions.ToDictionary(definition => definition.Id);
+        var pcs = new Dictionary<long, List<SoftwareEntitlementSeatPc>>();
+        var built = new List<(long SeatId, long EntitlementId, string? Holder)>();
+        await using var command = CreateCommand(connection, null, sql);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            var seatId = reader.GetInt64(0);
+            if (!pcs.ContainsKey(seatId))
+            {
+                pcs[seatId] = [];
+                built.Add((seatId, reader.GetInt64(1), reader.IsDBNull(2) ? null : reader.GetString(2)));
+            }
+
+            if (reader.IsDBNull(3))
+            {
+                continue;
+            }
+
+            pcs[seatId].Add(new SoftwareEntitlementSeatPc(
+                reader.GetInt64(3),
+                reader.IsDBNull(4) ? "" : reader.GetString(4),
+                reader.IsDBNull(5) ? "" : reader.GetString(5),
+                reader.IsDBNull(6)));
+        }
+
+        foreach (var item in built)
+        {
+            if (byEntitlement.TryGetValue(item.EntitlementId, out var definition))
+            {
+                definition.Seats.Add(new SoftwareEntitlementSeat(item.SeatId, item.Holder, pcs[item.SeatId]));
+            }
+        }
     }
 }

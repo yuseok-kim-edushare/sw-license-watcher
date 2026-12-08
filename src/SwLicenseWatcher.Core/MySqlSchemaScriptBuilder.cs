@@ -23,6 +23,8 @@ public sealed class MySqlSchemaScriptBuilder : ISchemaScriptBuilder
         var deviceCa = options.DeviceCaTable;
         var entitlement = options.SoftwareEntitlementTable;
         var entitlementPattern = options.SoftwareEntitlementPatternTable;
+        var seat = options.SoftwareEntitlementSeatTable;
+        var seatPc = options.SoftwareEntitlementSeatPcTable;
         var statements = new List<string>();
 
         statements.Add(CreatePc(pc));
@@ -38,7 +40,12 @@ public sealed class MySqlSchemaScriptBuilder : ISchemaScriptBuilder
         statements.Add(CreateDeviceCa(deviceCa));
         statements.Add(CreateEntitlement(entitlement));
         statements.Add(CreateEntitlementPattern(entitlementPattern, entitlement));
+        statements.Add(CreateEntitlementSeat(seat, entitlement));
+        statements.Add(CreateEntitlementSeatPc(seatPc, seat, pc));
 
+        AddColumn(statements, entitlement.TableName, entitlement.GrantKindColumn, $"VARCHAR(16) NOT NULL DEFAULT '{EntitlementGrantKinds.Device}'");
+        AddColumn(statements, entitlement.TableName, entitlement.PcsPerLicenseColumn, "INT NOT NULL DEFAULT 1");
+        AddColumn(statements, entitlement.TableName, entitlement.AllowMultipleVersionsColumn, "TINYINT(1) NOT NULL DEFAULT 0");
         AddColumn(statements, policy.TableName, policy.DefaultLicenseSourceColumn, "VARCHAR(16) NULL");
         AddColumn(statements, pc.TableName, pc.AssignedHostNameColumn, "VARCHAR(128) NULL");
         AddColumn(statements, pc.TableName, pc.AdminNotesColumn, "VARCHAR(1024) NULL");
@@ -78,6 +85,8 @@ public sealed class MySqlSchemaScriptBuilder : ISchemaScriptBuilder
         AddIndex(statements, removal.TableName, removal.PcForeignKeyColumn);
         AddIndex(statements, removal.TableName, removal.StatusColumn);
         AddIndex(statements, entitlementPattern.TableName, entitlementPattern.EntitlementForeignKeyColumn);
+        AddIndex(statements, seat.TableName, seat.EntitlementForeignKeyColumn);
+        AddIndex(statements, seatPc.TableName, seatPc.PcForeignKeyColumn);
         return statements;
     }
 
@@ -246,6 +255,9 @@ public sealed class MySqlSchemaScriptBuilder : ISchemaScriptBuilder
             {Q(entitlement.PrimaryKeyColumn)} BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
             {Q(entitlement.NameColumn)} VARCHAR(256) NOT NULL,
             {Q(entitlement.QuantityColumn)} INT NOT NULL,
+            {Q(entitlement.PcsPerLicenseColumn)} INT NOT NULL,
+            {Q(entitlement.AllowMultipleVersionsColumn)} TINYINT(1) NOT NULL,
+            {Q(entitlement.GrantKindColumn)} VARCHAR(16) NOT NULL,
             {Q(entitlement.UpdatedAtUtcColumn)} DATETIME(6) NOT NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
         """;
@@ -260,6 +272,29 @@ public sealed class MySqlSchemaScriptBuilder : ISchemaScriptBuilder
             {Q(pattern.PublisherColumn)} VARCHAR(256) NULL,
             {Q(pattern.VersionPatternColumn)} VARCHAR(64) NULL,
             CONSTRAINT {Q(Ident("FK", pattern.TableName, entitlement.TableName))} FOREIGN KEY ({Q(pattern.EntitlementForeignKeyColumn)}) REFERENCES {Q(entitlement.TableName)} ({Q(entitlement.PrimaryKeyColumn)}) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        """;
+
+    private static string CreateEntitlementSeat(SoftwareEntitlementSeatTableOptions seat, SoftwareEntitlementTableOptions entitlement) => $"""
+        CREATE TABLE IF NOT EXISTS {Q(seat.TableName)} (
+            {Q(seat.PrimaryKeyColumn)} BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            {Q(seat.EntitlementForeignKeyColumn)} BIGINT NOT NULL,
+            {Q(seat.HolderNameColumn)} VARCHAR(256) NULL,
+            CONSTRAINT {Q(Ident("FK", seat.TableName, entitlement.TableName))} FOREIGN KEY ({Q(seat.EntitlementForeignKeyColumn)}) REFERENCES {Q(entitlement.TableName)} ({Q(entitlement.PrimaryKeyColumn)}) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        """;
+
+    private static string CreateEntitlementSeatPc(
+        SoftwareEntitlementSeatPcTableOptions seatPc,
+        SoftwareEntitlementSeatTableOptions seat,
+        PcTableOptions pc) => $"""
+        CREATE TABLE IF NOT EXISTS {Q(seatPc.TableName)} (
+            {Q(seatPc.PrimaryKeyColumn)} BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            {Q(seatPc.SeatForeignKeyColumn)} BIGINT NOT NULL,
+            {Q(seatPc.PcForeignKeyColumn)} BIGINT NOT NULL,
+            CONSTRAINT {Q(Ident("FK", seatPc.TableName, seat.TableName))} FOREIGN KEY ({Q(seatPc.SeatForeignKeyColumn)}) REFERENCES {Q(seat.TableName)} ({Q(seat.PrimaryKeyColumn)}) ON DELETE CASCADE,
+            CONSTRAINT {Q(Ident("FK", seatPc.TableName, pc.TableName))} FOREIGN KEY ({Q(seatPc.PcForeignKeyColumn)}) REFERENCES {Q(pc.TableName)} ({Q(pc.PrimaryKeyColumn)}) ON DELETE CASCADE,
+            CONSTRAINT {Q(Ident("UX", seatPc.TableName, seatPc.SeatForeignKeyColumn, seatPc.PcForeignKeyColumn))} UNIQUE ({Q(seatPc.SeatForeignKeyColumn)}, {Q(seatPc.PcForeignKeyColumn)})
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
         """;
 

@@ -17,6 +17,8 @@ public static class StorageColumnDefaults
         options.DeviceCaTable ??= new DeviceCaTableOptions();
         options.SoftwareEntitlementTable ??= new SoftwareEntitlementTableOptions();
         options.SoftwareEntitlementPatternTable ??= new SoftwareEntitlementPatternTableOptions();
+        options.SoftwareEntitlementSeatTable ??= new SoftwareEntitlementSeatTableOptions();
+        options.SoftwareEntitlementSeatPcTable ??= new SoftwareEntitlementSeatPcTableOptions();
 
         Apply(options.PcTable, new PcTableOptions());
         Apply(options.InstalledSoftwareTable, new InstalledSoftwareTableOptions());
@@ -31,6 +33,8 @@ public static class StorageColumnDefaults
         Apply(options.DeviceCaTable, new DeviceCaTableOptions());
         Apply(options.SoftwareEntitlementTable, new SoftwareEntitlementTableOptions());
         Apply(options.SoftwareEntitlementPatternTable, new SoftwareEntitlementPatternTableOptions());
+        Apply(options.SoftwareEntitlementSeatTable, new SoftwareEntitlementSeatTableOptions());
+        Apply(options.SoftwareEntitlementSeatPcTable, new SoftwareEntitlementSeatPcTableOptions());
     }
 
     private static void Apply(PcTableOptions target, PcTableOptions defaults)
@@ -192,7 +196,26 @@ public static class StorageColumnDefaults
         target.PrimaryKeyColumn = Pick(target.PrimaryKeyColumn, defaults.PrimaryKeyColumn);
         target.NameColumn = Pick(target.NameColumn, defaults.NameColumn);
         target.QuantityColumn = Pick(target.QuantityColumn, defaults.QuantityColumn);
+        target.PcsPerLicenseColumn = Pick(target.PcsPerLicenseColumn, defaults.PcsPerLicenseColumn);
+        target.AllowMultipleVersionsColumn = Pick(target.AllowMultipleVersionsColumn, defaults.AllowMultipleVersionsColumn);
+        target.GrantKindColumn = Pick(target.GrantKindColumn, defaults.GrantKindColumn);
         target.UpdatedAtUtcColumn = Pick(target.UpdatedAtUtcColumn, defaults.UpdatedAtUtcColumn);
+    }
+
+    private static void Apply(SoftwareEntitlementSeatTableOptions target, SoftwareEntitlementSeatTableOptions defaults)
+    {
+        target.TableName = Pick(target.TableName, defaults.TableName);
+        target.PrimaryKeyColumn = Pick(target.PrimaryKeyColumn, defaults.PrimaryKeyColumn);
+        target.EntitlementForeignKeyColumn = Pick(target.EntitlementForeignKeyColumn, defaults.EntitlementForeignKeyColumn);
+        target.HolderNameColumn = Pick(target.HolderNameColumn, defaults.HolderNameColumn);
+    }
+
+    private static void Apply(SoftwareEntitlementSeatPcTableOptions target, SoftwareEntitlementSeatPcTableOptions defaults)
+    {
+        target.TableName = Pick(target.TableName, defaults.TableName);
+        target.PrimaryKeyColumn = Pick(target.PrimaryKeyColumn, defaults.PrimaryKeyColumn);
+        target.SeatForeignKeyColumn = Pick(target.SeatForeignKeyColumn, defaults.SeatForeignKeyColumn);
+        target.PcForeignKeyColumn = Pick(target.PcForeignKeyColumn, defaults.PcForeignKeyColumn);
     }
 
     private static void Apply(SoftwareEntitlementPatternTableOptions target, SoftwareEntitlementPatternTableOptions defaults)

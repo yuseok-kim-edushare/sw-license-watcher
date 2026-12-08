@@ -361,6 +361,10 @@ public sealed class SqlServerStorageOptions
     public SoftwareEntitlementTableOptions SoftwareEntitlementTable { get; set; } = new();
 
     public SoftwareEntitlementPatternTableOptions SoftwareEntitlementPatternTable { get; set; } = new();
+
+    public SoftwareEntitlementSeatTableOptions SoftwareEntitlementSeatTable { get; set; } = new();
+
+    public SoftwareEntitlementSeatPcTableOptions SoftwareEntitlementSeatPcTable { get; set; } = new();
 }
 
 public sealed class PcTableOptions
@@ -629,7 +633,35 @@ public sealed class SoftwareEntitlementTableOptions
 
     public string QuantityColumn { get; set; } = "quantity";
 
+    public string PcsPerLicenseColumn { get; set; } = "pcs_per_license";
+
+    public string AllowMultipleVersionsColumn { get; set; } = "allow_multiple_versions";
+
+    public string GrantKindColumn { get; set; } = "grant_kind";
+
     public string UpdatedAtUtcColumn { get; set; } = "updated_at_utc";
+}
+
+public sealed class SoftwareEntitlementSeatTableOptions
+{
+    public string TableName { get; set; } = "software_entitlement_seat";
+
+    public string PrimaryKeyColumn { get; set; } = "entitlement_seat_id";
+
+    public string EntitlementForeignKeyColumn { get; set; } = "entitlement_id";
+
+    public string HolderNameColumn { get; set; } = "holder_name";
+}
+
+public sealed class SoftwareEntitlementSeatPcTableOptions
+{
+    public string TableName { get; set; } = "software_entitlement_seat_pc";
+
+    public string PrimaryKeyColumn { get; set; } = "entitlement_seat_pc_id";
+
+    public string SeatForeignKeyColumn { get; set; } = "entitlement_seat_id";
+
+    public string PcForeignKeyColumn { get; set; } = "pc_id";
 }
 
 public sealed class SoftwareEntitlementPatternTableOptions

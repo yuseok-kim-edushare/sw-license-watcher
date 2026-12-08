@@ -148,11 +148,11 @@ h2 { font-size: 16px; }
 
 label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 12px; }
 label.check { flex-direction: row; align-items: center; gap: 8px; font-size: 14px; color: var(--text); }
-input, select, button {
+input, select, textarea, button {
   font: inherit;
   color: var(--text);
 }
-input, select {
+input, select, textarea {
   min-width: 160px;
   padding: 6px 8px;
   border: 1px solid var(--line);
@@ -161,6 +161,11 @@ input, select {
 }
 input[type="checkbox"] {
   min-width: 0;
+}
+textarea {
+  width: 100%;
+  min-height: 56px;
+  resize: vertical;
 }
 button {
   padding: 7px 12px;
@@ -432,7 +437,7 @@ button.backdrop {
 select.license-source { min-width: 120px; }
 
 @media (max-width: 700px) {
-  input, select { min-width: 120px; }
+  input, select, textarea { min-width: 120px; }
   .top, .card, .app-panel { padding-left: 12px; padding-right: 12px; margin-left: 12px; margin-right: 12px; }
   .header-actions { align-items: flex-end; flex-direction: column; gap: 8px; }
 }

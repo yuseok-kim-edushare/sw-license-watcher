@@ -207,6 +207,9 @@ public sealed class SqlServerSchemaScriptBuilder : ISchemaScriptBuilder
         sql.AppendLine($"    [{Escape(entitlement.PrimaryKeyColumn)}] BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,");
         sql.AppendLine($"    [{Escape(entitlement.NameColumn)}] NVARCHAR(256) NOT NULL,");
         sql.AppendLine($"    [{Escape(entitlement.QuantityColumn)}] INT NOT NULL,");
+        sql.AppendLine($"    [{Escape(entitlement.PcsPerLicenseColumn)}] INT NOT NULL,");
+        sql.AppendLine($"    [{Escape(entitlement.AllowMultipleVersionsColumn)}] BIT NOT NULL,");
+        sql.AppendLine($"    [{Escape(entitlement.GrantKindColumn)}] NVARCHAR(16) NOT NULL,");
         sql.AppendLine($"    [{Escape(entitlement.UpdatedAtUtcColumn)}] DATETIMEOFFSET NOT NULL");
         sql.AppendLine(");");
         sql.AppendLine("END");
@@ -222,6 +225,25 @@ public sealed class SqlServerSchemaScriptBuilder : ISchemaScriptBuilder
         sql.AppendLine(");");
         sql.AppendLine("END");
         sql.AppendLine();
+        AppendEntitlementSeats(sql, schema, options);
+        AppendColumnIfMissing(
+            sql,
+            schema,
+            entitlement.TableName,
+            entitlement.GrantKindColumn,
+            $"NVARCHAR(16) NOT NULL CONSTRAINT [{Escape(BuildIdentifier("DF", entitlement.TableName, entitlement.GrantKindColumn))}] DEFAULT(N'{EntitlementGrantKinds.Device}')");
+        AppendColumnIfMissing(
+            sql,
+            schema,
+            entitlement.TableName,
+            entitlement.PcsPerLicenseColumn,
+            $"INT NOT NULL CONSTRAINT [{Escape(BuildIdentifier("DF", entitlement.TableName, entitlement.PcsPerLicenseColumn))}] DEFAULT(1)");
+        AppendColumnIfMissing(
+            sql,
+            schema,
+            entitlement.TableName,
+            entitlement.AllowMultipleVersionsColumn,
+            $"BIT NOT NULL CONSTRAINT [{Escape(BuildIdentifier("DF", entitlement.TableName, entitlement.AllowMultipleVersionsColumn))}] DEFAULT(0)");
         AppendColumnIfMissing(sql, schema, policy.TableName, policy.DefaultLicenseSourceColumn, "NVARCHAR(16) NULL");
         AppendColumnIfMissing(sql, schema, pc.TableName, pc.AssignedHostNameColumn, "NVARCHAR(128) NULL");
         AppendColumnIfMissing(sql, schema, pc.TableName, pc.AdminNotesColumn, "NVARCHAR(1024) NULL");
@@ -265,7 +287,37 @@ public sealed class SqlServerSchemaScriptBuilder : ISchemaScriptBuilder
         AppendIndexIfMissing(sql, schema, removal.TableName, removal.PcForeignKeyColumn);
         AppendIndexIfMissing(sql, schema, removal.TableName, removal.StatusColumn);
         AppendIndexIfMissing(sql, schema, entitlementPattern.TableName, entitlementPattern.EntitlementForeignKeyColumn);
+        AppendIndexIfMissing(sql, schema, options.SoftwareEntitlementSeatTable.TableName, options.SoftwareEntitlementSeatTable.EntitlementForeignKeyColumn);
+        AppendIndexIfMissing(sql, schema, options.SoftwareEntitlementSeatPcTable.TableName, options.SoftwareEntitlementSeatPcTable.PcForeignKeyColumn);
         return sql.ToString();
+    }
+
+    private static void AppendEntitlementSeats(StringBuilder sql, string schema, SqlServerStorageOptions options)
+    {
+        var entitlement = options.SoftwareEntitlementTable;
+        var pc = options.PcTable;
+        var seat = options.SoftwareEntitlementSeatTable;
+        var seatPc = options.SoftwareEntitlementSeatPcTable;
+        AppendTableIfMissing(sql, schema, seat.TableName);
+        sql.AppendLine($"CREATE TABLE [{schema}].[{Escape(seat.TableName)}] (");
+        sql.AppendLine($"    [{Escape(seat.PrimaryKeyColumn)}] BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,");
+        sql.AppendLine($"    [{Escape(seat.EntitlementForeignKeyColumn)}] BIGINT NOT NULL,");
+        sql.AppendLine($"    [{Escape(seat.HolderNameColumn)}] NVARCHAR(256) NULL,");
+        sql.AppendLine($"    CONSTRAINT [{Escape(BuildIdentifier("FK", seat.TableName, entitlement.TableName))}] FOREIGN KEY ([{Escape(seat.EntitlementForeignKeyColumn)}]) REFERENCES [{schema}].[{Escape(entitlement.TableName)}]([{Escape(entitlement.PrimaryKeyColumn)}]) ON DELETE CASCADE");
+        sql.AppendLine(");");
+        sql.AppendLine("END");
+        sql.AppendLine();
+        AppendTableIfMissing(sql, schema, seatPc.TableName);
+        sql.AppendLine($"CREATE TABLE [{schema}].[{Escape(seatPc.TableName)}] (");
+        sql.AppendLine($"    [{Escape(seatPc.PrimaryKeyColumn)}] BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,");
+        sql.AppendLine($"    [{Escape(seatPc.SeatForeignKeyColumn)}] BIGINT NOT NULL,");
+        sql.AppendLine($"    [{Escape(seatPc.PcForeignKeyColumn)}] BIGINT NOT NULL,");
+        sql.AppendLine($"    CONSTRAINT [{Escape(BuildIdentifier("FK", seatPc.TableName, seat.TableName))}] FOREIGN KEY ([{Escape(seatPc.SeatForeignKeyColumn)}]) REFERENCES [{schema}].[{Escape(seat.TableName)}]([{Escape(seat.PrimaryKeyColumn)}]) ON DELETE CASCADE,");
+        sql.AppendLine($"    CONSTRAINT [{Escape(BuildIdentifier("FK", seatPc.TableName, pc.TableName))}] FOREIGN KEY ([{Escape(seatPc.PcForeignKeyColumn)}]) REFERENCES [{schema}].[{Escape(pc.TableName)}]([{Escape(pc.PrimaryKeyColumn)}]) ON DELETE CASCADE,");
+        sql.AppendLine($"    CONSTRAINT [{Escape(BuildIdentifier("UX", seatPc.TableName, seatPc.SeatForeignKeyColumn, seatPc.PcForeignKeyColumn))}] UNIQUE ([{Escape(seatPc.SeatForeignKeyColumn)}], [{Escape(seatPc.PcForeignKeyColumn)}])");
+        sql.AppendLine(");");
+        sql.AppendLine("END");
+        sql.AppendLine();
     }
 
     private static void AppendTableIfMissing(StringBuilder sql, string escapedSchema, string tableName)
@@ -439,11 +491,16 @@ public static class SqlIdentifierValidator
             options.DeviceCaTable.PublicKeyColumn, options.DeviceCaTable.PrivateKeyColumn,
             options.SoftwareEntitlementTable.TableName, options.SoftwareEntitlementTable.PrimaryKeyColumn,
             options.SoftwareEntitlementTable.NameColumn, options.SoftwareEntitlementTable.QuantityColumn,
-            options.SoftwareEntitlementTable.UpdatedAtUtcColumn,
+            options.SoftwareEntitlementTable.PcsPerLicenseColumn, options.SoftwareEntitlementTable.AllowMultipleVersionsColumn,
+            options.SoftwareEntitlementTable.GrantKindColumn, options.SoftwareEntitlementTable.UpdatedAtUtcColumn,
             options.SoftwareEntitlementPatternTable.TableName, options.SoftwareEntitlementPatternTable.PrimaryKeyColumn,
             options.SoftwareEntitlementPatternTable.EntitlementForeignKeyColumn,
             options.SoftwareEntitlementPatternTable.ProductNameColumn, options.SoftwareEntitlementPatternTable.PublisherColumn,
-            options.SoftwareEntitlementPatternTable.VersionPatternColumn
+            options.SoftwareEntitlementPatternTable.VersionPatternColumn,
+            options.SoftwareEntitlementSeatTable.TableName, options.SoftwareEntitlementSeatTable.PrimaryKeyColumn,
+            options.SoftwareEntitlementSeatTable.EntitlementForeignKeyColumn, options.SoftwareEntitlementSeatTable.HolderNameColumn,
+            options.SoftwareEntitlementSeatPcTable.TableName, options.SoftwareEntitlementSeatPcTable.PrimaryKeyColumn,
+            options.SoftwareEntitlementSeatPcTable.SeatForeignKeyColumn, options.SoftwareEntitlementSeatPcTable.PcForeignKeyColumn
         };
 
         if (identifiers.Any(identifier => !IsValid(identifier, maxLength)))

@@ -44,6 +44,16 @@ public static class AdminListSort
 
     public const string Gap = "gap";
 
+    public const string PcsPerLicense = "pcsPerLicense";
+
+    public const string VersionOverage = "versionOverage";
+
+    public const string SeatCount = "seatCount";
+
+    public const string UnseatedCount = "unseatedCount";
+
+    public const string DeviceOverage = "deviceOverage";
+
     public static IReadOnlySet<string> Devices { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
         DeviceCode, HostName, DomainName, OperatingSystem, AgentVersion, LastHeartbeatUtc, LastInventoryUtc, InstalledAtUtc
@@ -71,6 +81,6 @@ public static class AdminListSort
 
     public static IReadOnlySet<string> Entitlements { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
-        Name, Quantity, CompanyCount, InstalledCount, Gap, UpdatedAtUtc
+        Name, Quantity, PcsPerLicense, SeatCount, UnseatedCount, DeviceOverage, VersionOverage, UpdatedAtUtc
     };
 }

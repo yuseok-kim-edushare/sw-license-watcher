@@ -1,6 +1,6 @@
 # 04. 스키마와 저장소
 
-서버가 기억하는 것은 PC, 그 PC의 현재 설치 소프트웨어, 정책, 위반, 두절 알림을 이미 보냈는지, 제거 요청, PC별 라이선스 할당, 구매 수량, Worker 업데이트 핀, 사용자 메시지, 기기 CA 키 한 행입니다. 체크포인트 파일이나 메시지 큐 테이블은 없습니다. 에이전트 쪽 재전송 상태는 PC 로컬 큐입니다.
+서버가 기억하는 것은 PC, 그 PC의 현재 설치 소프트웨어, 정책, 위반, 두절 알림을 이미 보냈는지, 제거 요청, PC별 라이선스 할당, 구매 수량과 그 시트, Worker 업데이트 핀, 사용자 메시지, 기기 CA 키 한 행입니다. 체크포인트 파일이나 메시지 큐 테이블은 없습니다. 에이전트 쪽 재전송 상태는 PC 로컬 큐입니다.
 
 ---
 
@@ -39,6 +39,8 @@
 | `DeviceCaTable` | `device_ca` | `company_device_ca` |
 | `SoftwareEntitlementTable` | `software_entitlement` | `company_sw_entitlement` |
 | `SoftwareEntitlementPatternTable` | `software_entitlement_pattern` | `company_sw_entitlement_pattern` |
+| `SoftwareEntitlementSeatTable` | `software_entitlement_seat` | `company_sw_entitlement_seat` |
+| `SoftwareEntitlementSeatPcTable` | `software_entitlement_seat_pc` | `company_sw_entitlement_seat_pc` |
 | `WorkerUpdatePinTable` | `worker_update_pin` | `company_worker_update_pin` |
 | `UserMessageTable` | `pc_user_message` | 예시 JSON은 이 섹션을 덮지 않음. 기본 이름 유지 |
 | `SoftwareRemovalTable` | `pc_software_removal` | 예시 JSON은 이 섹션을 덮지 않음. 기본 이름 유지 |

@@ -98,6 +98,16 @@ public class SqlServerSchemaScriptBuilderTests
         Assert.Contains("CONSTRAINT [PK_device_ca] PRIMARY KEY ([ca_slot])", sql);
         Assert.Contains("CREATE TABLE [inventory].[software_entitlement]", sql);
         Assert.Contains("[quantity] INT NOT NULL", sql);
+        Assert.Contains("[pcs_per_license] INT NOT NULL", sql);
+        Assert.Contains("[allow_multiple_versions] BIT NOT NULL", sql);
+        Assert.Contains("[grant_kind] NVARCHAR(16) NOT NULL", sql);
+        Assert.Contains("ADD [pcs_per_license] INT NOT NULL CONSTRAINT [DF_software_entitlement_pcs_per_license] DEFAULT(1);", sql);
+        Assert.Contains("ADD [allow_multiple_versions] BIT NOT NULL CONSTRAINT [DF_software_entitlement_allow_multiple_versions] DEFAULT(0);", sql);
+        Assert.Contains("ADD [grant_kind] NVARCHAR(16) NOT NULL CONSTRAINT [DF_software_entitlement_grant_kind] DEFAULT(N'device');", sql);
+        Assert.Contains("CREATE TABLE [inventory].[software_entitlement_seat]", sql);
+        Assert.Contains("CREATE TABLE [inventory].[software_entitlement_seat_pc]", sql);
+        Assert.Contains("CREATE INDEX [IX_software_entitlement_seat_entitlement_id] ON [inventory].[software_entitlement_seat]([entitlement_id]);", sql);
+        Assert.Contains("CREATE INDEX [IX_software_entitlement_seat_pc_pc_id] ON [inventory].[software_entitlement_seat_pc]([pc_id]);", sql);
         Assert.Contains("CREATE TABLE [inventory].[software_entitlement_pattern]", sql);
         Assert.Contains("ON DELETE CASCADE", sql);
         Assert.Contains("CREATE INDEX [IX_software_entitlement_pattern_entitlement_id] ON [inventory].[software_entitlement_pattern]([entitlement_id]);", sql);

@@ -187,6 +187,8 @@ SHA256SUMS.txt                                위 ZIP의 SHA-256
 - 기기 CA 테이블: `company_device_ca`
 - 구매 수량 테이블: `company_sw_entitlement`
 - 구매 수량 패턴 테이블: `company_sw_entitlement_pattern`
+- 구매 시트 테이블: `company_sw_entitlement_seat`
+- 구매 시트 PC 테이블: `company_sw_entitlement_seat_pc`
 - Worker 업데이트 핀 테이블: `company_worker_update_pin`
 - 정책 테이블 기본 라이선스 컬럼: `default_license_source` (`managed`만)
 
