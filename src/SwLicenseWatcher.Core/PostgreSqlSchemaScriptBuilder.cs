@@ -51,7 +51,7 @@ public sealed class PostgreSqlSchemaScriptBuilder : ISchemaScriptBuilder
         AddColumn(statements, schema, entitlement.TableName, entitlement.DevicesPerUserColumn, "integer NULL");
         AddColumn(statements, schema, entitlement.TableName, entitlement.DeviceQuantityColumn, "integer NULL");
         AddColumn(statements, schema, entitlement.TableName, entitlement.DevicesPerDeviceColumn, "integer NULL");
-        statements.Add(BackfillEntitlementTerms(schema, entitlement));
+        AddEntitlementTermBackfill(statements, schema, entitlement);
         AddColumn(statements, schema, policy.TableName, policy.DefaultLicenseSourceColumn, "varchar(16)");
         AddColumn(statements, schema, pc.TableName, pc.AssignedHostNameColumn, "varchar(128)");
         AddColumn(statements, schema, pc.TableName, pc.AdminNotesColumn, "varchar(1024)");
@@ -316,26 +316,26 @@ public sealed class PostgreSqlSchemaScriptBuilder : ISchemaScriptBuilder
         )
         """;
 
-    private static string BackfillEntitlementTerms(string schema, SoftwareEntitlementTableOptions entitlement)
+    private static void AddEntitlementTermBackfill(List<string> statements, string schema, SoftwareEntitlementTableOptions entitlement)
     {
+        // One statement per batch. A second UPDATE in the same command is a syntax error on PostgreSQL.
         var table = $"{schema}.{Q(entitlement.TableName)}";
-        return $"""
+        statements.Add($"""
             UPDATE {table}
             SET {Q(entitlement.UserQuantityColumn)} = {Q(entitlement.QuantityColumn)},
                 {Q(entitlement.DevicesPerUserColumn)} = {Q(entitlement.PcsPerLicenseColumn)}
             WHERE {Q(entitlement.GrantKindColumn)} = '{EntitlementGrantKinds.User}'
               AND {Q(entitlement.UserQuantityColumn)} IS NULL
               AND {Q(entitlement.DeviceQuantityColumn)} IS NULL
-            """
-            + "\n"
-            + $"""
+            """);
+        statements.Add($"""
             UPDATE {table}
             SET {Q(entitlement.DeviceQuantityColumn)} = {Q(entitlement.QuantityColumn)},
                 {Q(entitlement.DevicesPerDeviceColumn)} = {Q(entitlement.PcsPerLicenseColumn)}
             WHERE {Q(entitlement.GrantKindColumn)} <> '{EntitlementGrantKinds.User}'
               AND {Q(entitlement.UserQuantityColumn)} IS NULL
               AND {Q(entitlement.DeviceQuantityColumn)} IS NULL
-            """;
+            """);
     }
 
     private static string BackfillInstalledAt(string schema, PcTableOptions pc)

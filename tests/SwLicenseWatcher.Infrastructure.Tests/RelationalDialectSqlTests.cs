@@ -90,6 +90,13 @@ public class RelationalDialectSqlTests
         Assert.Contains("`device_ca`", sql, StringComparison.Ordinal);
         Assert.Contains("`software_entitlement`", sql, StringComparison.Ordinal);
         Assert.Contains("`product_key`", sql, StringComparison.Ordinal);
+        var entitlementUpdates = new MySqlSchemaScriptBuilder().BuildBatches(new SqlServerStorageOptions())
+            .Where(batch => batch.Contains("UPDATE `software_entitlement`", StringComparison.Ordinal))
+            .ToList();
+        Assert.Equal(2, entitlementUpdates.Count);
+        Assert.All(entitlementUpdates, batch => Assert.Equal(
+            batch.IndexOf("UPDATE ", StringComparison.Ordinal),
+            batch.LastIndexOf("UPDATE ", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -106,6 +113,13 @@ public class RelationalDialectSqlTests
         Assert.Contains("\"device_ca\"", sql, StringComparison.Ordinal);
         Assert.Contains("\"software_entitlement\"", sql, StringComparison.Ordinal);
         Assert.Contains("\"product_key\"", sql, StringComparison.Ordinal);
+        var entitlementUpdates = new PostgreSqlSchemaScriptBuilder().BuildBatches(new SqlServerStorageOptions())
+            .Where(batch => batch.Contains("UPDATE \"inventory\".\"software_entitlement\"", StringComparison.Ordinal))
+            .ToList();
+        Assert.Equal(2, entitlementUpdates.Count);
+        Assert.All(entitlementUpdates, batch => Assert.Equal(
+            batch.IndexOf("UPDATE ", StringComparison.Ordinal),
+            batch.LastIndexOf("UPDATE ", StringComparison.Ordinal)));
     }
 
     [Fact]

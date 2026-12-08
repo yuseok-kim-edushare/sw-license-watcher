@@ -50,7 +50,7 @@ public sealed class MySqlSchemaScriptBuilder : ISchemaScriptBuilder
         AddColumn(statements, entitlement.TableName, entitlement.DevicesPerUserColumn, "INT NULL");
         AddColumn(statements, entitlement.TableName, entitlement.DeviceQuantityColumn, "INT NULL");
         AddColumn(statements, entitlement.TableName, entitlement.DevicesPerDeviceColumn, "INT NULL");
-        statements.Add(BackfillEntitlementTerms(entitlement));
+        AddEntitlementTermBackfill(statements, entitlement);
         AddColumn(statements, policy.TableName, policy.DefaultLicenseSourceColumn, "VARCHAR(16) NULL");
         AddColumn(statements, pc.TableName, pc.AssignedHostNameColumn, "VARCHAR(128) NULL");
         AddColumn(statements, pc.TableName, pc.AdminNotesColumn, "VARCHAR(1024) NULL");
@@ -336,23 +336,26 @@ public sealed class MySqlSchemaScriptBuilder : ISchemaScriptBuilder
             """);
     }
 
-    private static string BackfillEntitlementTerms(SoftwareEntitlementTableOptions entitlement) => $"""
-        UPDATE {Q(entitlement.TableName)}
-        SET {Q(entitlement.UserQuantityColumn)} = {Q(entitlement.QuantityColumn)},
-            {Q(entitlement.DevicesPerUserColumn)} = {Q(entitlement.PcsPerLicenseColumn)}
-        WHERE {Q(entitlement.GrantKindColumn)} = '{EntitlementGrantKinds.User}'
-          AND {Q(entitlement.UserQuantityColumn)} IS NULL
-          AND {Q(entitlement.DeviceQuantityColumn)} IS NULL
-        """
-        + "\n"
-        + $"""
-        UPDATE {Q(entitlement.TableName)}
-        SET {Q(entitlement.DeviceQuantityColumn)} = {Q(entitlement.QuantityColumn)},
-            {Q(entitlement.DevicesPerDeviceColumn)} = {Q(entitlement.PcsPerLicenseColumn)}
-        WHERE {Q(entitlement.GrantKindColumn)} <> '{EntitlementGrantKinds.User}'
-          AND {Q(entitlement.UserQuantityColumn)} IS NULL
-          AND {Q(entitlement.DeviceQuantityColumn)} IS NULL
-        """;
+    private static void AddEntitlementTermBackfill(List<string> statements, SoftwareEntitlementTableOptions entitlement)
+    {
+        // One statement per batch. A second UPDATE in the same command is a syntax error on MySQL and MariaDB.
+        statements.Add($"""
+            UPDATE {Q(entitlement.TableName)}
+            SET {Q(entitlement.UserQuantityColumn)} = {Q(entitlement.QuantityColumn)},
+                {Q(entitlement.DevicesPerUserColumn)} = {Q(entitlement.PcsPerLicenseColumn)}
+            WHERE {Q(entitlement.GrantKindColumn)} = '{EntitlementGrantKinds.User}'
+              AND {Q(entitlement.UserQuantityColumn)} IS NULL
+              AND {Q(entitlement.DeviceQuantityColumn)} IS NULL
+            """);
+        statements.Add($"""
+            UPDATE {Q(entitlement.TableName)}
+            SET {Q(entitlement.DeviceQuantityColumn)} = {Q(entitlement.QuantityColumn)},
+                {Q(entitlement.DevicesPerDeviceColumn)} = {Q(entitlement.PcsPerLicenseColumn)}
+            WHERE {Q(entitlement.GrantKindColumn)} <> '{EntitlementGrantKinds.User}'
+              AND {Q(entitlement.UserQuantityColumn)} IS NULL
+              AND {Q(entitlement.DeviceQuantityColumn)} IS NULL
+            """);
+    }
 
     private static string BackfillInstalledAt(PcTableOptions pc) => $"""
         UPDATE {Q(pc.TableName)}
