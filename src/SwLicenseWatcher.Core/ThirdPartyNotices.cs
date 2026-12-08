@@ -14,10 +14,10 @@ public static class ThirdPartyNotices
 
         관리 서버와 관리 화면
         - Microsoft.Data.SqlClient 8.0.0 — MIT License. https://github.com/dotnet/SqlClient
-        - MySqlConnector 2.6.2 — MIT License. https://github.com/mysql-net/MySqlConnector
-        - Npgsql 10.0.3 — PostgreSQL License. https://github.com/npgsql/npgsql
-        - Microsoft.IdentityModel.JsonWebTokens 8.23.0, Microsoft.IdentityModel.Protocols.OpenIdConnect 8.23.0, Microsoft.IdentityModel.Tokens 8.23.0 — MIT License. https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet
-        - Microsoft.AspNetCore.Components.WebAssembly 11.0.0 — MIT License. https://github.com/dotnet/aspnetcore
+        - MySqlConnector 3.0.0 — MIT License. https://github.com/mysql-net/MySqlConnector
+        - Npgsql 11.0.0 — PostgreSQL License. https://github.com/npgsql/npgsql
+        - Microsoft.IdentityModel.JsonWebTokens 8.25.0, Microsoft.IdentityModel.Protocols.OpenIdConnect 8.25.0, Microsoft.IdentityModel.Tokens 8.25.0 — MIT License. https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet
+        - Microsoft.AspNetCore.Components.WebAssembly 11.0.1 — MIT License. https://github.com/dotnet/aspnetcore
 
         MIT License
 
