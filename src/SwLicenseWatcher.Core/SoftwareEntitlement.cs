@@ -6,6 +6,7 @@ public sealed record SoftwareEntitlementPattern(
     string? VersionPattern = null);
 
 public sealed record SoftwareEntitlementSeatWrite(
+    string? Kind,
     string? HolderName,
     IReadOnlyList<string>? DeviceCodes);
 
@@ -23,11 +24,55 @@ public sealed record SoftwareEntitlementSeat(
 public readonly record struct EntitlementSeatInput(string? HolderName, IReadOnlyList<long> PcIds);
 
 public sealed record EntitlementAssignment(
-    int SeatCount,
-    int SeatGap,
+    int UserSeatCount,
+    int UserGap,
+    int UserDeviceOverage,
+    int DeviceSeatCount,
+    int DeviceGap,
+    int DeviceSeatOverage,
     int UnseatedCount,
-    int DeviceOverage,
     IReadOnlyList<string> DuplicateHolders);
+
+public readonly record struct EntitlementTerms(
+    int? UserQuantity,
+    int? DevicesPerUser,
+    int? DeviceQuantity,
+    int? DevicesPerDevice)
+{
+    public bool HasUserTerm => UserQuantity is not null;
+
+    public bool HasDeviceTerm => DeviceQuantity is not null;
+
+    public static EntitlementTerms FromStored(
+        int? userQuantity,
+        int? devicesPerUser,
+        int? deviceQuantity,
+        int? devicesPerDevice,
+        string? legacyGrant,
+        int legacyQuantity,
+        int legacyPcsPerLicense)
+    {
+        if (userQuantity is null && deviceQuantity is null)
+        {
+            if (string.Equals(legacyGrant, EntitlementGrantKinds.User, StringComparison.OrdinalIgnoreCase))
+            {
+                return new EntitlementTerms(legacyQuantity, legacyPcsPerLicense, null, null);
+            }
+
+            return new EntitlementTerms(null, null, legacyQuantity, legacyPcsPerLicense);
+        }
+
+        return new EntitlementTerms(userQuantity, devicesPerUser, deviceQuantity, devicesPerDevice);
+    }
+
+    public (int Quantity, int PcsPerLicense, string GrantKind) Legacy()
+    {
+        var grant = HasUserTerm && HasDeviceTerm
+            ? EntitlementGrantKinds.Mixed
+            : HasUserTerm ? EntitlementGrantKinds.User : EntitlementGrantKinds.Device;
+        return ((UserQuantity ?? 0) + (DeviceQuantity ?? 0), DevicesPerUser ?? DevicesPerDevice ?? 1, grant);
+    }
+}
 
 public sealed class EntitlementSeatException(string message) : Exception(message);
 
@@ -37,7 +82,9 @@ public static class EntitlementGrantKinds
 
     public const string User = "user";
 
-    public static bool TryParse(string? value, out string kind)
+    public const string Mixed = "mixed";
+
+    public static bool TryParseSeat(string? value, out string kind)
     {
         if (string.Equals(value?.Trim(), Device, StringComparison.OrdinalIgnoreCase))
         {
@@ -59,50 +106,57 @@ public static class EntitlementGrantKinds
 public sealed record SoftwareEntitlementEntry(
     long Id,
     string Name,
-    int Quantity,
-    string GrantKind,
-    int PcsPerLicense,
+    int? UserQuantity,
+    int? DevicesPerUser,
+    int? DeviceQuantity,
+    int? DevicesPerDevice,
     bool AllowMultipleVersions,
-    int PcCapacity,
     IReadOnlyList<SoftwareEntitlementPattern> Patterns,
     IReadOnlyList<SoftwareEntitlementSeat> Seats,
     int CompanyCount,
     int InstalledCount,
-    int SeatCount,
-    int SeatGap,
+    int UserSeatCount,
+    int UserGap,
+    int UserDeviceOverage,
+    int DeviceSeatCount,
+    int DeviceGap,
+    int DeviceSeatOverage,
     int UnseatedCount,
-    int DeviceOverage,
     int VersionOverage,
     DateTimeOffset UpdatedAtUtc);
 
 public sealed record SoftwareEntitlementWriteRequest(
     string? Name,
-    int? Quantity,
-    IReadOnlyList<SoftwareEntitlementPattern>? Patterns,
-    int? PcsPerLicense,
+    int? UserQuantity,
+    int? DevicesPerUser,
+    int? DeviceQuantity,
+    int? DevicesPerDevice,
     bool? AllowMultipleVersions,
-    string? GrantKind,
+    IReadOnlyList<SoftwareEntitlementPattern>? Patterns,
     IReadOnlyList<SoftwareEntitlementSeatWrite>? Seats);
 
 public sealed record SoftwareEntitlementPreviewRequest(
     string? Name,
-    int? Quantity,
-    IReadOnlyList<SoftwareEntitlementPattern>? Patterns,
-    int? PcsPerLicense,
+    int? UserQuantity,
+    int? DevicesPerUser,
+    int? DeviceQuantity,
+    int? DevicesPerDevice,
     bool? AllowMultipleVersions,
-    string? GrantKind,
+    IReadOnlyList<SoftwareEntitlementPattern>? Patterns,
     IReadOnlyList<SoftwareEntitlementSeatWrite>? Seats,
     long? ReplacingEntitlementId = null);
 
 public sealed record SoftwareEntitlementPreviewResponse(
     int CompanyCount,
     int InstalledCount,
-    int SeatCount,
-    int SeatGap,
+    int UserSeatCount,
+    int UserGap,
+    int UserDeviceOverage,
+    int DeviceSeatCount,
+    int DeviceGap,
+    int DeviceSeatOverage,
     int UnseatedCount,
-    int DeviceOverage,
     int VersionOverage,
-    int PcCapacity,
     int OverlappingDeviceCount,
     IReadOnlyList<string> OverlappingNames,
     IReadOnlyList<string> DuplicateHolders);
@@ -133,39 +187,42 @@ public static class SoftwareEntitlementMath
 {
     public const int MaxListedOverlaps = 8;
 
-    public static int PcCapacity(int quantity, int pcsPerLicense)
-    {
-        var capacity = (long)quantity * pcsPerLicense;
-        return capacity > int.MaxValue ? int.MaxValue : (int)capacity;
-    }
-
-    public static int Gap(int installedCount, int quantity, int pcsPerLicense) =>
-        installedCount - PcCapacity(quantity, pcsPerLicense);
-
-    public static EntitlementAssignment Assign(
+    public static EntitlementAssignment Evaluate(
         IReadOnlySet<long> installedPcs,
         IReadOnlyList<EntitlementSeatInput> seats,
-        int quantity,
-        int devicesPerLicense,
-        bool userGrant)
+        EntitlementTerms terms)
     {
         ArgumentNullException.ThrowIfNull(installedPcs);
         ArgumentNullException.ThrowIfNull(seats);
 
         var seated = new HashSet<long>();
-        var deviceOverage = 0;
+        var userSeats = 0;
+        var deviceSeats = 0;
+        var userDeviceOverage = 0;
+        var deviceSeatOverage = 0;
         var holders = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var seat in seats)
         {
             var distinct = new HashSet<long>(seat.PcIds);
             seated.UnionWith(distinct);
-            if (distinct.Count > devicesPerLicense)
+            if (string.IsNullOrWhiteSpace(seat.HolderName))
             {
-                deviceOverage += distinct.Count - devicesPerLicense;
+                deviceSeats++;
+                var cap = terms.DevicesPerDevice ?? 1;
+                if (distinct.Count > cap)
+                {
+                    deviceSeatOverage += distinct.Count - cap;
+                }
             }
-
-            if (userGrant && !string.IsNullOrWhiteSpace(seat.HolderName))
+            else
             {
+                userSeats++;
+                var cap = terms.DevicesPerUser ?? 1;
+                if (distinct.Count > cap)
+                {
+                    userDeviceOverage += distinct.Count - cap;
+                }
+
                 var holder = seat.HolderName.Trim();
                 holders[holder] = holders.GetValueOrDefault(holder) + 1;
             }
@@ -189,7 +246,17 @@ public static class SoftwareEntitlementMath
             }
         }
 
-        return new EntitlementAssignment(seats.Count, seats.Count - quantity, unseated, deviceOverage, duplicates);
+        var userGap = terms.UserQuantity is int users ? userSeats - users : userSeats;
+        var deviceGap = terms.DeviceQuantity is int devices ? deviceSeats - devices : deviceSeats;
+        return new EntitlementAssignment(
+            userSeats,
+            userGap,
+            userDeviceOverage,
+            deviceSeats,
+            deviceGap,
+            deviceSeatOverage,
+            unseated,
+            duplicates);
     }
 
     public static SoftwareEntitlementCoverage Cover(
@@ -335,15 +402,15 @@ public static class SoftwareEntitlementValidator
             return false;
         }
 
-        if (request.Quantity is null or < 0 or > MaxQuantity)
+        if (request.UserQuantity is null && request.DeviceQuantity is null)
         {
-            error = $"The entitlement quantity must be between 0 and {MaxQuantity}.";
+            error = "A purchase needs a user quantity, a device quantity, or both.";
             return false;
         }
 
-        if (request.PcsPerLicense is null or < 1 or > MaxPcsPerLicense)
+        if (!TryTerm(request.UserQuantity, request.DevicesPerUser, "user", out error) ||
+            !TryTerm(request.DeviceQuantity, request.DevicesPerDevice, "device", out error))
         {
-            error = $"PCs per license must be between 1 and {MaxPcsPerLicense}.";
             return false;
         }
 
@@ -383,12 +450,6 @@ public static class SoftwareEntitlementValidator
             }
         }
 
-        if (!EntitlementGrantKinds.TryParse(request.GrantKind, out var grantKind))
-        {
-            error = "The entitlement grant is device or user.";
-            return false;
-        }
-
         var seats = request.Seats ?? [];
         if (seats.Count > MaxSeats)
         {
@@ -396,7 +457,6 @@ public static class SoftwareEntitlementValidator
             return false;
         }
 
-        var userGrant = grantKind == EntitlementGrantKinds.User;
         var seenCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var seat in seats)
         {
@@ -406,14 +466,33 @@ public static class SoftwareEntitlementValidator
                 return false;
             }
 
+            if (!EntitlementGrantKinds.TryParseSeat(seat.Kind, out var seatKind))
+            {
+                error = "A seat is a user seat or a device seat.";
+                return false;
+            }
+
+            var userSeat = seatKind == EntitlementGrantKinds.User;
+            if (userSeat && request.UserQuantity is null)
+            {
+                error = "A user seat needs a purchased user quantity on the same purchase.";
+                return false;
+            }
+
+            if (!userSeat && request.DeviceQuantity is null)
+            {
+                error = "A device seat needs a purchased device quantity on the same purchase.";
+                return false;
+            }
+
             var holder = seat.HolderName?.Trim() ?? "";
-            if (userGrant && holder.Length == 0)
+            if (userSeat && holder.Length == 0)
             {
                 error = "A user seat needs the person it was given to.";
                 return false;
             }
 
-            if (!userGrant && holder.Length > 0)
+            if (!userSeat && holder.Length > 0)
             {
                 error = "A device seat has no user label.";
                 return false;
@@ -426,7 +505,7 @@ public static class SoftwareEntitlementValidator
             }
 
             var codes = seat.DeviceCodes ?? [];
-            if (!userGrant && codes.Count == 0)
+            if (!userSeat && codes.Count == 0)
             {
                 error = "A device seat needs at least one PC.";
                 return false;
@@ -453,6 +532,36 @@ public static class SoftwareEntitlementValidator
                     return false;
                 }
             }
+        }
+
+        error = string.Empty;
+        return true;
+    }
+
+    private static bool TryTerm(int? quantity, int? perSeat, string name, out string error)
+    {
+        if (quantity is null && perSeat is null)
+        {
+            error = string.Empty;
+            return true;
+        }
+
+        if (quantity is null || perSeat is null)
+        {
+            error = $"The {name} quantity and the devices allowed for each one are set together.";
+            return false;
+        }
+
+        if (quantity is < 0 or > MaxQuantity)
+        {
+            error = $"The {name} quantity must be between 0 and {MaxQuantity}.";
+            return false;
+        }
+
+        if (perSeat is < 1 or > MaxPcsPerLicense)
+        {
+            error = $"Devices per {name} license must be between 1 and {MaxPcsPerLicense}.";
+            return false;
         }
 
         error = string.Empty;

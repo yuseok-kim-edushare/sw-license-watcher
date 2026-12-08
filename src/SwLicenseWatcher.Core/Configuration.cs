@@ -639,6 +639,14 @@ public sealed class SoftwareEntitlementTableOptions
 
     public string GrantKindColumn { get; set; } = "grant_kind";
 
+    public string UserQuantityColumn { get; set; } = "user_quantity";
+
+    public string DevicesPerUserColumn { get; set; } = "devices_per_user";
+
+    public string DeviceQuantityColumn { get; set; } = "device_quantity";
+
+    public string DevicesPerDeviceColumn { get; set; } = "devices_per_device";
+
     public string UpdatedAtUtcColumn { get; set; } = "updated_at_utc";
 }
 

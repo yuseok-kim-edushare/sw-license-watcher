@@ -46,6 +46,11 @@ public sealed class MySqlSchemaScriptBuilder : ISchemaScriptBuilder
         AddColumn(statements, entitlement.TableName, entitlement.GrantKindColumn, $"VARCHAR(16) NOT NULL DEFAULT '{EntitlementGrantKinds.Device}'");
         AddColumn(statements, entitlement.TableName, entitlement.PcsPerLicenseColumn, "INT NOT NULL DEFAULT 1");
         AddColumn(statements, entitlement.TableName, entitlement.AllowMultipleVersionsColumn, "TINYINT(1) NOT NULL DEFAULT 0");
+        AddColumn(statements, entitlement.TableName, entitlement.UserQuantityColumn, "INT NULL");
+        AddColumn(statements, entitlement.TableName, entitlement.DevicesPerUserColumn, "INT NULL");
+        AddColumn(statements, entitlement.TableName, entitlement.DeviceQuantityColumn, "INT NULL");
+        AddColumn(statements, entitlement.TableName, entitlement.DevicesPerDeviceColumn, "INT NULL");
+        statements.Add(BackfillEntitlementTerms(entitlement));
         AddColumn(statements, policy.TableName, policy.DefaultLicenseSourceColumn, "VARCHAR(16) NULL");
         AddColumn(statements, pc.TableName, pc.AssignedHostNameColumn, "VARCHAR(128) NULL");
         AddColumn(statements, pc.TableName, pc.AdminNotesColumn, "VARCHAR(1024) NULL");
@@ -258,6 +263,10 @@ public sealed class MySqlSchemaScriptBuilder : ISchemaScriptBuilder
             {Q(entitlement.PcsPerLicenseColumn)} INT NOT NULL,
             {Q(entitlement.AllowMultipleVersionsColumn)} TINYINT(1) NOT NULL,
             {Q(entitlement.GrantKindColumn)} VARCHAR(16) NOT NULL,
+            {Q(entitlement.UserQuantityColumn)} INT NULL,
+            {Q(entitlement.DevicesPerUserColumn)} INT NULL,
+            {Q(entitlement.DeviceQuantityColumn)} INT NULL,
+            {Q(entitlement.DevicesPerDeviceColumn)} INT NULL,
             {Q(entitlement.UpdatedAtUtcColumn)} DATETIME(6) NOT NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
         """;
@@ -326,6 +335,24 @@ public sealed class MySqlSchemaScriptBuilder : ISchemaScriptBuilder
             DEALLOCATE PREPARE swlw_stmt
             """);
     }
+
+    private static string BackfillEntitlementTerms(SoftwareEntitlementTableOptions entitlement) => $"""
+        UPDATE {Q(entitlement.TableName)}
+        SET {Q(entitlement.UserQuantityColumn)} = {Q(entitlement.QuantityColumn)},
+            {Q(entitlement.DevicesPerUserColumn)} = {Q(entitlement.PcsPerLicenseColumn)}
+        WHERE {Q(entitlement.GrantKindColumn)} = '{EntitlementGrantKinds.User}'
+          AND {Q(entitlement.UserQuantityColumn)} IS NULL
+          AND {Q(entitlement.DeviceQuantityColumn)} IS NULL
+        """
+        + "\n"
+        + $"""
+        UPDATE {Q(entitlement.TableName)}
+        SET {Q(entitlement.DeviceQuantityColumn)} = {Q(entitlement.QuantityColumn)},
+            {Q(entitlement.DevicesPerDeviceColumn)} = {Q(entitlement.PcsPerLicenseColumn)}
+        WHERE {Q(entitlement.GrantKindColumn)} <> '{EntitlementGrantKinds.User}'
+          AND {Q(entitlement.UserQuantityColumn)} IS NULL
+          AND {Q(entitlement.DeviceQuantityColumn)} IS NULL
+        """;
 
     private static string BackfillInstalledAt(PcTableOptions pc) => $"""
         UPDATE {Q(pc.TableName)}

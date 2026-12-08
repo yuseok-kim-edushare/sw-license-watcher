@@ -63,15 +63,17 @@ public sealed partial class RelationalDataContext
                 {Name(entitlement.PcsPerLicenseColumn)} = @pcsPerLicense,
                 {Name(entitlement.AllowMultipleVersionsColumn)} = @allowMultipleVersions,
                 {Name(entitlement.GrantKindColumn)} = @grantKind,
+                {Name(entitlement.UserQuantityColumn)} = @userQuantity,
+                {Name(entitlement.DevicesPerUserColumn)} = @devicesPerUser,
+                {Name(entitlement.DeviceQuantityColumn)} = @deviceQuantity,
+                {Name(entitlement.DevicesPerDeviceColumn)} = @devicesPerDevice,
                 {Name(entitlement.UpdatedAtUtcColumn)} = @updatedAt
             WHERE {Name(entitlement.PrimaryKeyColumn)} = @id;
             """,
             [
                 ("@name", name),
-                ("@quantity", request.Quantity),
-                ("@pcsPerLicense", request.PcsPerLicense),
+                ..LegacyParameters(request),
                 ("@allowMultipleVersions", request.AllowMultipleVersions),
-                ("@grantKind", EntitlementGrantKinds.TryParse(request.GrantKind, out var grantKind) ? grantKind : request.GrantKind),
                 ("@updatedAt", updatedAt),
                 ("@id", id)
             ],
@@ -115,25 +117,21 @@ public sealed partial class RelationalDataContext
         }
 
         var installs = await ReadEntitlementInstallsAsync(connection, cancellationToken);
-        var patterns = NormalizeEntitlementPatterns(new SoftwareEntitlementWriteRequest(
+        var write = new SoftwareEntitlementWriteRequest(
             request.Name,
-            request.Quantity,
-            request.Patterns,
-            request.PcsPerLicense,
+            request.UserQuantity,
+            request.DevicesPerUser,
+            request.DeviceQuantity,
+            request.DevicesPerDevice,
             request.AllowMultipleVersions,
-            request.GrantKind,
-            request.Seats));
+            request.Patterns,
+            request.Seats);
+        var patterns = NormalizeEntitlementPatterns(write);
         var allowMultipleVersions = request.AllowMultipleVersions ?? false;
-        var pcsPerLicense = request.PcsPerLicense ?? 1;
-        var seats = await ResolveSeatInputsAsync(connection, null, new SoftwareEntitlementWriteRequest(
-            request.Name, request.Quantity, request.Patterns, request.PcsPerLicense, request.AllowMultipleVersions, request.GrantKind, request.Seats), cancellationToken);
+        var terms = Terms(write);
+        var seats = await ResolveSeatInputsAsync(connection, null, write, cancellationToken);
         var coverage = SoftwareEntitlementMath.Cover(patterns, installs, allowMultipleVersions);
-        var assignment = SoftwareEntitlementMath.Assign(
-            coverage.InstalledPcs,
-            seats,
-            request.Quantity ?? 0,
-            pcsPerLicense,
-            string.Equals(request.GrantKind, EntitlementGrantKinds.User, StringComparison.OrdinalIgnoreCase));
+        var assignment = SoftwareEntitlementMath.Evaluate(coverage.InstalledPcs, seats, terms);
         var others = new List<(string Name, IReadOnlySet<long> Pcs)>(definitions.Count);
         foreach (var definition in definitions)
         {
@@ -144,12 +142,14 @@ public sealed partial class RelationalDataContext
         return new SoftwareEntitlementPreviewResponse(
             coverage.CompanyCount,
             coverage.InstalledCount,
-            assignment.SeatCount,
-            assignment.SeatGap,
+            assignment.UserSeatCount,
+            assignment.UserGap,
+            assignment.UserDeviceOverage,
+            assignment.DeviceSeatCount,
+            assignment.DeviceGap,
+            assignment.DeviceSeatOverage,
             assignment.UnseatedCount,
-            assignment.DeviceOverage,
             coverage.VersionOverage,
-            SoftwareEntitlementMath.PcCapacity(request.Quantity ?? 0, pcsPerLicense),
             overlap.DeviceCount,
             overlap.Names,
             assignment.DuplicateHolders);
@@ -166,21 +166,20 @@ public sealed partial class RelationalDataContext
         await using var connection = CreateConnection();
         await connection.OpenAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+        var parameters = new List<(string Name, object? Value)> { ("@name", request.Name!.Trim()) };
+        parameters.AddRange(LegacyParameters(request));
+        parameters.Add(("@allowMultipleVersions", request.AllowMultipleVersions));
+        parameters.Add(("@updatedAt", updatedAt));
         var id = await ExecuteInsertReturningIdAsync(
             connection,
             transaction,
             InsertReturningId(
                 Name(options.SchemaName, entitlement.TableName),
-                $"{Name(entitlement.NameColumn)}, {Name(entitlement.QuantityColumn)}, {Name(entitlement.PcsPerLicenseColumn)}, {Name(entitlement.AllowMultipleVersionsColumn)}, {Name(entitlement.GrantKindColumn)}, {Name(entitlement.UpdatedAtUtcColumn)}",
-                "@name, @quantity, @pcsPerLicense, @allowMultipleVersions, @grantKind, @updatedAt",
+                $"{Name(entitlement.NameColumn)}, {Name(entitlement.QuantityColumn)}, {Name(entitlement.PcsPerLicenseColumn)}, {Name(entitlement.AllowMultipleVersionsColumn)}, {Name(entitlement.GrantKindColumn)}, {Name(entitlement.UserQuantityColumn)}, {Name(entitlement.DevicesPerUserColumn)}, {Name(entitlement.DeviceQuantityColumn)}, {Name(entitlement.DevicesPerDeviceColumn)}, {Name(entitlement.UpdatedAtUtcColumn)}",
+                "@name, @quantity, @pcsPerLicense, @allowMultipleVersions, @grantKind, @userQuantity, @devicesPerUser, @deviceQuantity, @devicesPerDevice, @updatedAt",
                 entitlement.PrimaryKeyColumn),
             cancellationToken,
-            ("@name", request.Name!.Trim()),
-            ("@quantity", request.Quantity),
-            ("@pcsPerLicense", request.PcsPerLicense),
-            ("@allowMultipleVersions", request.AllowMultipleVersions),
-            ("@grantKind", EntitlementGrantKinds.TryParse(request.GrantKind, out var grantKind) ? grantKind : EntitlementGrantKinds.Device),
-            ("@updatedAt", updatedAt));
+            parameters.ToArray());
         await ReplaceEntitlementPatternsAsync(connection, transaction, pattern, id, patterns, cancellationToken);
         await ReplaceEntitlementSeatsAsync(connection, transaction, id, await ResolveSeatInputsAsync(connection, transaction, request, cancellationToken), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -200,28 +199,26 @@ public sealed partial class RelationalDataContext
             var inputs = definition.Seats
                 .Select(seat => new EntitlementSeatInput(seat.HolderName, seat.Pcs.Select(pc => pc.PcId).ToArray()))
                 .ToArray();
-            var assignment = SoftwareEntitlementMath.Assign(
-                coverage.InstalledPcs,
-                inputs,
-                definition.Quantity,
-                definition.PcsPerLicense,
-                definition.GrantKind == EntitlementGrantKinds.User);
+            var assignment = SoftwareEntitlementMath.Evaluate(coverage.InstalledPcs, inputs, definition.Terms);
             entries.Add(new SoftwareEntitlementEntry(
                 definition.Id,
                 definition.Name,
-                definition.Quantity,
-                definition.GrantKind,
-                definition.PcsPerLicense,
+                definition.Terms.UserQuantity,
+                definition.Terms.DevicesPerUser,
+                definition.Terms.DeviceQuantity,
+                definition.Terms.DevicesPerDevice,
                 definition.AllowMultipleVersions,
-                SoftwareEntitlementMath.PcCapacity(definition.Quantity, definition.PcsPerLicense),
                 definition.Patterns,
                 definition.Seats,
                 coverage.CompanyCount,
                 coverage.InstalledCount,
-                assignment.SeatCount,
-                assignment.SeatGap,
+                assignment.UserSeatCount,
+                assignment.UserGap,
+                assignment.UserDeviceOverage,
+                assignment.DeviceSeatCount,
+                assignment.DeviceGap,
+                assignment.DeviceSeatOverage,
                 assignment.UnseatedCount,
-                assignment.DeviceOverage,
                 coverage.VersionOverage,
                 definition.UpdatedAtUtc));
         }
@@ -240,7 +237,9 @@ public sealed partial class RelationalDataContext
             SELECT {Name(entitlement.PrimaryKeyColumn)}, {Name(entitlement.NameColumn)},
                    {Name(entitlement.QuantityColumn)}, {Name(entitlement.PcsPerLicenseColumn)},
                    {Name(entitlement.AllowMultipleVersionsColumn)}, {Name(entitlement.GrantKindColumn)},
-                   {Name(entitlement.UpdatedAtUtcColumn)}
+                   {Name(entitlement.UpdatedAtUtcColumn)},
+                   {Name(entitlement.UserQuantityColumn)}, {Name(entitlement.DevicesPerUserColumn)},
+                   {Name(entitlement.DeviceQuantityColumn)}, {Name(entitlement.DevicesPerDeviceColumn)}
             FROM {Name(options.SchemaName, entitlement.TableName)}
             ORDER BY {Name(entitlement.PrimaryKeyColumn)};
             """;
@@ -252,10 +251,15 @@ public sealed partial class RelationalDataContext
                 definitions.Add(new EntitlementDefinition(
                     reader.GetInt64(0),
                     reader.GetString(1),
-                    ReadInt32(reader, entitlement.QuantityColumn),
-                    ReadInt32(reader, entitlement.PcsPerLicenseColumn),
+                    EntitlementTerms.FromStored(
+                        ReadNullableInt32(reader, entitlement.UserQuantityColumn),
+                        ReadNullableInt32(reader, entitlement.DevicesPerUserColumn),
+                        ReadNullableInt32(reader, entitlement.DeviceQuantityColumn),
+                        ReadNullableInt32(reader, entitlement.DevicesPerDeviceColumn),
+                        reader.GetString(reader.GetOrdinal(entitlement.GrantKindColumn)),
+                        ReadInt32(reader, entitlement.QuantityColumn),
+                        ReadInt32(reader, entitlement.PcsPerLicenseColumn)),
                     reader.GetBoolean(reader.GetOrdinal(entitlement.AllowMultipleVersionsColumn)),
-                    reader.GetString(reader.GetOrdinal(entitlement.GrantKindColumn)),
                     ReadDateTimeOffset(reader, reader.GetOrdinal(entitlement.UpdatedAtUtcColumn)),
                     []));
             }
@@ -461,12 +465,24 @@ public sealed partial class RelationalDataContext
     {
         IOrderedEnumerable<SoftwareEntitlementEntry> ordered = sort switch
         {
-            AdminListSort.Quantity => descending
-                ? items.OrderByDescending(item => item.Quantity)
-                : items.OrderBy(item => item.Quantity),
-            AdminListSort.PcsPerLicense => descending
-                ? items.OrderByDescending(item => item.PcsPerLicense)
-                : items.OrderBy(item => item.PcsPerLicense),
+            AdminListSort.UserQuantity => descending
+                ? items.OrderByDescending(item => item.UserQuantity ?? -1)
+                : items.OrderBy(item => item.UserQuantity ?? -1),
+            AdminListSort.UserGap => descending
+                ? items.OrderByDescending(item => item.UserGap)
+                : items.OrderBy(item => item.UserGap),
+            AdminListSort.UserDeviceOverage => descending
+                ? items.OrderByDescending(item => item.UserDeviceOverage)
+                : items.OrderBy(item => item.UserDeviceOverage),
+            AdminListSort.DeviceQuantity => descending
+                ? items.OrderByDescending(item => item.DeviceQuantity ?? -1)
+                : items.OrderBy(item => item.DeviceQuantity ?? -1),
+            AdminListSort.DeviceGap => descending
+                ? items.OrderByDescending(item => item.DeviceGap)
+                : items.OrderBy(item => item.DeviceGap),
+            AdminListSort.DeviceSeatOverage => descending
+                ? items.OrderByDescending(item => item.DeviceSeatOverage)
+                : items.OrderBy(item => item.DeviceSeatOverage),
             AdminListSort.VersionOverage => descending
                 ? items.OrderByDescending(item => item.VersionOverage)
                 : items.OrderBy(item => item.VersionOverage),
@@ -476,15 +492,9 @@ public sealed partial class RelationalDataContext
             AdminListSort.InstalledCount => descending
                 ? items.OrderByDescending(item => item.InstalledCount)
                 : items.OrderBy(item => item.InstalledCount),
-            AdminListSort.SeatCount => descending
-                ? items.OrderByDescending(item => item.SeatCount)
-                : items.OrderBy(item => item.SeatCount),
             AdminListSort.UnseatedCount => descending
                 ? items.OrderByDescending(item => item.UnseatedCount)
                 : items.OrderBy(item => item.UnseatedCount),
-            AdminListSort.DeviceOverage => descending
-                ? items.OrderByDescending(item => item.DeviceOverage)
-                : items.OrderBy(item => item.DeviceOverage),
             AdminListSort.UpdatedAtUtc => descending
                 ? items.OrderByDescending(item => item.UpdatedAtUtc)
                 : items.OrderBy(item => item.UpdatedAtUtc),
@@ -498,10 +508,8 @@ public sealed partial class RelationalDataContext
     private sealed class EntitlementDefinition(
         long id,
         string name,
-        int quantity,
-        int pcsPerLicense,
+        EntitlementTerms terms,
         bool allowMultipleVersions,
-        string grantKind,
         DateTimeOffset updatedAtUtc,
         List<SoftwareEntitlementPattern> patterns)
     {
@@ -509,13 +517,9 @@ public sealed partial class RelationalDataContext
 
         public string Name { get; } = name;
 
-        public int Quantity { get; } = quantity;
-
-        public int PcsPerLicense { get; } = pcsPerLicense;
+        public EntitlementTerms Terms { get; } = terms;
 
         public bool AllowMultipleVersions { get; } = allowMultipleVersions;
-
-        public string GrantKind { get; } = grantKind;
 
         public DateTimeOffset UpdatedAtUtc { get; } = updatedAtUtc;
 
@@ -524,17 +528,30 @@ public sealed partial class RelationalDataContext
         public List<SoftwareEntitlementSeat> Seats { get; } = [];
     }
 
+    private static EntitlementTerms Terms(SoftwareEntitlementWriteRequest request) =>
+        new(request.UserQuantity, request.DevicesPerUser, request.DeviceQuantity, request.DevicesPerDevice);
+
+    private static (string Name, object? Value)[] LegacyParameters(SoftwareEntitlementWriteRequest request)
+    {
+        var legacy = Terms(request).Legacy();
+        return
+        [
+            ("@quantity", legacy.Quantity),
+            ("@pcsPerLicense", legacy.PcsPerLicense),
+            ("@grantKind", legacy.GrantKind),
+            ("@userQuantity", request.UserQuantity),
+            ("@devicesPerUser", request.DevicesPerUser),
+            ("@deviceQuantity", request.DeviceQuantity),
+            ("@devicesPerDevice", request.DevicesPerDevice)
+        ];
+    }
+
     private async Task<List<EntitlementSeatInput>> ResolveSeatInputsAsync(
         DbConnection connection,
         DbTransaction? transaction,
         SoftwareEntitlementWriteRequest request,
         CancellationToken cancellationToken)
     {
-        if (!EntitlementGrantKinds.TryParse(request.GrantKind, out var grantKind))
-        {
-            throw new EntitlementSeatException("The entitlement grant is device or user.");
-        }
-
         var seats = request.Seats ?? [];
         if (seats.Count == 0)
         {
@@ -553,7 +570,8 @@ public sealed partial class RelationalDataContext
                 }
             }
 
-            var holder = grantKind == EntitlementGrantKinds.User ? seat.HolderName?.Trim() : null;
+            var userSeat = string.Equals(seat.Kind, EntitlementGrantKinds.User, StringComparison.OrdinalIgnoreCase);
+            var holder = userSeat ? seat.HolderName?.Trim() : null;
             normalized.Add((holder, codes));
         }
 

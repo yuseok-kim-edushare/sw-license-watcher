@@ -33,7 +33,6 @@ public class SoftwareEntitlementMathTests
         Assert.Equal(1, coverage.CompanyCount);
         Assert.Equal(1, coverage.VersionOverage);
         Assert.Equal(new long[] { 1, 4, 5 }, coverage.InstalledPcs.Order());
-        Assert.Equal(1, SoftwareEntitlementMath.Gap(coverage.InstalledCount, 2, 1));
     }
 
     [Fact]
@@ -68,8 +67,6 @@ public class SoftwareEntitlementMathTests
 
         Assert.Equal(3, coverage.InstalledCount);
         Assert.Equal(0, coverage.VersionOverage);
-        Assert.Equal(6, SoftwareEntitlementMath.PcCapacity(3, 2));
-        Assert.Equal(-3, SoftwareEntitlementMath.Gap(coverage.InstalledCount, 3, 2));
     }
 
     [Fact]
@@ -104,31 +101,36 @@ public class SoftwareEntitlementMathTests
     }
 
     [Fact]
-    public void Validator_rejects_a_missing_pattern_and_a_negative_quantity()
+    public void Validator_rejects_a_missing_pattern_and_a_user_term_without_its_device_cap()
     {
         Assert.False(SoftwareEntitlementValidator.TryValidate(
-            new SoftwareEntitlementWriteRequest("Visio", 10, [], 1, false, "device", null),
+            new SoftwareEntitlementWriteRequest("Visio", 10, 5, null, null, false, [], null),
             out var patternError));
         Assert.Contains("pattern", patternError, StringComparison.OrdinalIgnoreCase);
 
         Assert.False(SoftwareEntitlementValidator.TryValidate(
-            new SoftwareEntitlementWriteRequest("Visio", -1, [new("Visio")], 1, false, "device", null),
+            new SoftwareEntitlementWriteRequest("Visio", -1, 1, null, null, false, [new("Visio")], null),
             out var quantityError));
         Assert.Contains("quantity", quantityError, StringComparison.OrdinalIgnoreCase);
 
         Assert.False(SoftwareEntitlementValidator.TryValidate(
-            new SoftwareEntitlementWriteRequest("Visio", 1, [new("Visio")], 0, false, "device", null),
-            out var pcError));
-        Assert.Contains("PC", pcError, StringComparison.OrdinalIgnoreCase);
+            new SoftwareEntitlementWriteRequest("Visio", 1, null, null, null, false, [new("Visio")], null),
+            out var capError));
+        Assert.Contains("together", capError, StringComparison.OrdinalIgnoreCase);
 
         Assert.False(SoftwareEntitlementValidator.TryValidate(
-            new SoftwareEntitlementWriteRequest("Visio", 1, [new("Visio")], 1, null, "device", null),
+            new SoftwareEntitlementWriteRequest("Visio", null, null, null, null, false, [new("Visio")], null),
+            out var missingError));
+        Assert.Contains("user quantity", missingError, StringComparison.OrdinalIgnoreCase);
+
+        Assert.False(SoftwareEntitlementValidator.TryValidate(
+            new SoftwareEntitlementWriteRequest("Visio", 1, 5, null, null, null, [new("Visio")], null),
             out var versionError));
         Assert.Contains("version", versionError, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
-    public void A_user_over_the_device_cap_is_separate_from_the_seat_count()
+    public void One_user_over_the_device_cap_is_not_absorbed_by_spare_user_licenses()
     {
         var installed = new HashSet<long> { 1, 2, 3, 4 };
         var seats = new List<EntitlementSeatInput>
@@ -137,71 +139,134 @@ public class SoftwareEntitlementMathTests
             new("Lee", [4])
         };
 
-        var assignment = SoftwareEntitlementMath.Assign(installed, seats, quantity: 2, devicesPerLicense: 2, userGrant: true);
-
-        Assert.Equal(2, assignment.SeatCount);
-        Assert.Equal(0, assignment.SeatGap);
-        Assert.Equal(0, assignment.UnseatedCount);
-        Assert.Equal(1, assignment.DeviceOverage);
-        Assert.Empty(assignment.DuplicateHolders);
-    }
-
-    [Fact]
-    public void Zero_seats_leave_every_install_unseated_and_extra_seats_are_a_gap()
-    {
-        var installed = new HashSet<long> { 1, 2 };
-        var empty = SoftwareEntitlementMath.Assign(installed, [], 2, 1, userGrant: false);
-        Assert.Equal(2, empty.UnseatedCount);
-        Assert.Equal(-2, empty.SeatGap);
-        Assert.Equal(0, empty.DeviceOverage);
-
-        var issued = SoftwareEntitlementMath.Assign(
+        var assignment = SoftwareEntitlementMath.Evaluate(
             installed,
-            [new(null, [1L]), new(null, [2L]), new(null, [9L])],
-            2,
-            1,
-            userGrant: false);
-        Assert.Equal(1, issued.SeatGap);
-        Assert.Equal(0, issued.UnseatedCount);
-        Assert.Equal(0, issued.DeviceOverage);
+            seats,
+            new EntitlementTerms(2, 2, null, null));
+
+        Assert.Equal(2, assignment.UserSeatCount);
+        Assert.Equal(0, assignment.UserGap);
+        Assert.Equal(1, assignment.UserDeviceOverage);
+        Assert.Equal(0, assignment.DeviceSeatCount);
+        Assert.Equal(0, assignment.UnseatedCount);
     }
 
     [Fact]
-    public void One_seat_counts_a_pc_once_and_lists_a_repeated_holder()
+    public void Extra_users_are_a_user_gap_even_when_the_device_total_is_small()
     {
-        var assignment = SoftwareEntitlementMath.Assign(
-            new HashSet<long> { 1 },
-            [new("Kim", [1L, 1L]), new("kim", [])],
-            2,
-            1,
-            userGrant: true);
+        var installed = new HashSet<long> { 1, 2, 3 };
+        var seats = new List<EntitlementSeatInput>
+        {
+            new("Kim", [1]),
+            new("Lee", [2]),
+            new("Park", [3])
+        };
 
-        Assert.Equal(0, assignment.DeviceOverage);
+        var assignment = SoftwareEntitlementMath.Evaluate(
+            installed,
+            seats,
+            new EntitlementTerms(2, 5, null, null));
+
+        Assert.Equal(1, assignment.UserGap);
+        Assert.Equal(0, assignment.UserDeviceOverage);
         Assert.Equal(0, assignment.UnseatedCount);
+    }
+
+    [Fact]
+    public void User_licenses_and_device_licenses_are_counted_apart()
+    {
+        var installed = new HashSet<long> { 1, 2, 3, 4 };
+        var seats = new List<EntitlementSeatInput>
+        {
+            new("Kim", [1, 2]),
+            new(null, [3])
+        };
+
+        var assignment = SoftwareEntitlementMath.Evaluate(
+            installed,
+            seats,
+            new EntitlementTerms(1, 2, 1, 1));
+
+        Assert.Equal(0, assignment.UserGap);
+        Assert.Equal(0, assignment.UserDeviceOverage);
+        Assert.Equal(0, assignment.DeviceGap);
+        Assert.Equal(0, assignment.DeviceSeatOverage);
+        Assert.Equal(1, assignment.UnseatedCount);
+    }
+
+    [Fact]
+    public void A_device_license_over_its_own_pc_cap_is_not_a_user_overage()
+    {
+        var assignment = SoftwareEntitlementMath.Evaluate(
+            new HashSet<long> { 1, 2, 3 },
+            [new EntitlementSeatInput(null, [1, 2, 3])],
+            new EntitlementTerms(null, null, 1, 2));
+
+        Assert.Equal(0, assignment.UserSeatCount);
+        Assert.Equal(1, assignment.DeviceSeatOverage);
+        Assert.Equal(0, assignment.UnseatedCount);
+    }
+
+    [Fact]
+    public void Repeated_holder_names_are_listed_and_one_seat_counts_a_pc_once()
+    {
+        var assignment = SoftwareEntitlementMath.Evaluate(
+            new HashSet<long> { 1 },
+            [new EntitlementSeatInput("Kim", [1, 1]), new EntitlementSeatInput("kim", [])],
+            new EntitlementTerms(2, 1, null, null));
+
+        Assert.Equal(0, assignment.UserDeviceOverage);
         Assert.Equal(["Kim"], assignment.DuplicateHolders);
     }
 
     [Fact]
-    public void Validator_rejects_a_user_without_a_name_an_empty_device_seat_and_a_repeated_pc()
+    public void Validator_rejects_a_user_seat_without_a_name_and_a_device_seat_on_a_user_only_purchase()
     {
-        Assert.False(TryValidate("user", [new SoftwareEntitlementSeatWrite(null, ["PC-1"])], out var holderError));
+        Assert.False(TryValidate(
+            1,
+            5,
+            null,
+            null,
+            [new SoftwareEntitlementSeatWrite("user", null, ["PC-1"])],
+            out var holderError));
         Assert.Contains("person", holderError, StringComparison.OrdinalIgnoreCase);
 
-        Assert.False(TryValidate("device", [new SoftwareEntitlementSeatWrite(null, [])], out var emptyError));
+        Assert.False(TryValidate(
+            null,
+            null,
+            1,
+            1,
+            [new SoftwareEntitlementSeatWrite("device", null, [])],
+            out var emptyError));
         Assert.Contains("PC", emptyError, StringComparison.OrdinalIgnoreCase);
 
         Assert.False(TryValidate(
-            "device",
-            [new SoftwareEntitlementSeatWrite(null, ["PC-1"]), new SoftwareEntitlementSeatWrite(null, ["pc-1"])],
-            out var duplicateError));
-        Assert.Contains("two seats", duplicateError, StringComparison.OrdinalIgnoreCase);
+            1,
+            5,
+            null,
+            null,
+            [new SoftwareEntitlementSeatWrite("device", null, ["PC-1"])],
+            out var wrongKind));
+        Assert.Contains("device quantity", wrongKind, StringComparison.OrdinalIgnoreCase);
 
-        Assert.True(TryValidate("user", [new SoftwareEntitlementSeatWrite("Kim", null)], out var userError));
-        Assert.Equal("", userError);
+        Assert.True(TryValidate(
+            1,
+            5,
+            2,
+            1,
+            [new SoftwareEntitlementSeatWrite("user", "Kim", null), new SoftwareEntitlementSeatWrite("device", null, ["PC-1"])],
+            out var ok));
+        Assert.Equal("", ok);
     }
 
-    private static bool TryValidate(string grant, IReadOnlyList<SoftwareEntitlementSeatWrite> seats, out string error) =>
+    private static bool TryValidate(
+        int? users,
+        int? devicesPerUser,
+        int? devices,
+        int? devicesPerDevice,
+        IReadOnlyList<SoftwareEntitlementSeatWrite> seats,
+        out string error) =>
         SoftwareEntitlementValidator.TryValidate(
-            new SoftwareEntitlementWriteRequest("Visio", 1, [new("Visio")], 1, false, grant, seats),
+            new SoftwareEntitlementWriteRequest("Visio", users, devicesPerUser, devices, devicesPerDevice, false, [new("Visio")], seats),
             out error);
 }

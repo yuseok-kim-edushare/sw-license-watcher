@@ -426,6 +426,14 @@ public sealed partial class RelationalDataContext
     private static int ReadInt32(DbDataReader reader, string column) =>
         Convert.ToInt32(reader.GetValue(reader.GetOrdinal(column)), CultureInfo.InvariantCulture);
 
+    private static int? ReadNullableInt32(DbDataReader reader, string column)
+    {
+        var ordinal = reader.GetOrdinal(column);
+        return reader.IsDBNull(ordinal)
+            ? null
+            : Convert.ToInt32(reader.GetValue(ordinal), CultureInfo.InvariantCulture);
+    }
+
     internal string Name(params string[] parts) => dialect.QuoteQualified(parts);
 
     private static string OrderByColumn(string? expression, bool descending, string fallback) =>

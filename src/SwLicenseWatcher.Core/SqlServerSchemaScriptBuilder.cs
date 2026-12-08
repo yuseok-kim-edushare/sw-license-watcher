@@ -210,6 +210,10 @@ public sealed class SqlServerSchemaScriptBuilder : ISchemaScriptBuilder
         sql.AppendLine($"    [{Escape(entitlement.PcsPerLicenseColumn)}] INT NOT NULL,");
         sql.AppendLine($"    [{Escape(entitlement.AllowMultipleVersionsColumn)}] BIT NOT NULL,");
         sql.AppendLine($"    [{Escape(entitlement.GrantKindColumn)}] NVARCHAR(16) NOT NULL,");
+        sql.AppendLine($"    [{Escape(entitlement.UserQuantityColumn)}] INT NULL,");
+        sql.AppendLine($"    [{Escape(entitlement.DevicesPerUserColumn)}] INT NULL,");
+        sql.AppendLine($"    [{Escape(entitlement.DeviceQuantityColumn)}] INT NULL,");
+        sql.AppendLine($"    [{Escape(entitlement.DevicesPerDeviceColumn)}] INT NULL,");
         sql.AppendLine($"    [{Escape(entitlement.UpdatedAtUtcColumn)}] DATETIMEOFFSET NOT NULL");
         sql.AppendLine(");");
         sql.AppendLine("END");
@@ -244,6 +248,10 @@ public sealed class SqlServerSchemaScriptBuilder : ISchemaScriptBuilder
             entitlement.TableName,
             entitlement.AllowMultipleVersionsColumn,
             $"BIT NOT NULL CONSTRAINT [{Escape(BuildIdentifier("DF", entitlement.TableName, entitlement.AllowMultipleVersionsColumn))}] DEFAULT(0)");
+        AppendColumnIfMissing(sql, schema, entitlement.TableName, entitlement.UserQuantityColumn, "INT NULL");
+        AppendColumnIfMissing(sql, schema, entitlement.TableName, entitlement.DevicesPerUserColumn, "INT NULL");
+        AppendColumnIfMissing(sql, schema, entitlement.TableName, entitlement.DeviceQuantityColumn, "INT NULL");
+        AppendColumnIfMissing(sql, schema, entitlement.TableName, entitlement.DevicesPerDeviceColumn, "INT NULL");
         AppendColumnIfMissing(sql, schema, policy.TableName, policy.DefaultLicenseSourceColumn, "NVARCHAR(16) NULL");
         AppendColumnIfMissing(sql, schema, pc.TableName, pc.AssignedHostNameColumn, "NVARCHAR(128) NULL");
         AppendColumnIfMissing(sql, schema, pc.TableName, pc.AdminNotesColumn, "NVARCHAR(1024) NULL");
@@ -275,6 +283,7 @@ public sealed class SqlServerSchemaScriptBuilder : ISchemaScriptBuilder
         AppendUniqueIndexIfMissing(sql, schema, pc.TableName, pc.DeviceKeySha256Column);
         AppendBackfillInstalledAt(sql, schema, pc);
         AppendBackfillDeviceKeySha256(sql, schema, pc);
+        AppendEntitlementTermBackfill(sql, schema, options.SoftwareEntitlementTable);
         AppendIndexIfMissing(sql, schema, installedSoftware.TableName, installedSoftware.PcForeignKeyColumn);
         AppendIndexIfMissing(sql, schema, installedSoftware.TableName, installedSoftware.ClassificationColumn);
         AppendIndexIfMissing(sql, schema, policy.TableName, policy.ClassificationColumn);
@@ -369,6 +378,24 @@ public sealed class SqlServerSchemaScriptBuilder : ISchemaScriptBuilder
         sql.AppendLine($"WHERE {installed} IS NULL");
         sql.AppendLine($"  AND ISJSON({certificate}) = 1");
         sql.AppendLine($"  AND TRY_CONVERT(bigint, JSON_VALUE({certificate}, '$.iat')) BETWEEN 0 AND 2147483647;");
+    }
+
+    private static void AppendEntitlementTermBackfill(StringBuilder sql, string escapedSchema, SoftwareEntitlementTableOptions entitlement)
+    {
+        var table = $"[{escapedSchema}].[{Escape(entitlement.TableName)}]";
+        var quantity = $"[{Escape(entitlement.QuantityColumn)}]";
+        var pcs = $"[{Escape(entitlement.PcsPerLicenseColumn)}]";
+        var grant = $"[{Escape(entitlement.GrantKindColumn)}]";
+        var userQuantity = $"[{Escape(entitlement.UserQuantityColumn)}]";
+        var devicesPerUser = $"[{Escape(entitlement.DevicesPerUserColumn)}]";
+        var deviceQuantity = $"[{Escape(entitlement.DeviceQuantityColumn)}]";
+        var devicesPerDevice = $"[{Escape(entitlement.DevicesPerDeviceColumn)}]";
+        sql.AppendLine($"UPDATE {table}");
+        sql.AppendLine($"SET {userQuantity} = {quantity}, {devicesPerUser} = {pcs}");
+        sql.AppendLine($"WHERE {grant} = N'{EntitlementGrantKinds.User}' AND {userQuantity} IS NULL AND {deviceQuantity} IS NULL;");
+        sql.AppendLine($"UPDATE {table}");
+        sql.AppendLine($"SET {deviceQuantity} = {quantity}, {devicesPerDevice} = {pcs}");
+        sql.AppendLine($"WHERE {grant} <> N'{EntitlementGrantKinds.User}' AND {userQuantity} IS NULL AND {deviceQuantity} IS NULL;");
     }
 
     private static void AppendBackfillDeviceKeySha256(StringBuilder sql, string escapedSchema, PcTableOptions pc)
@@ -492,7 +519,10 @@ public static class SqlIdentifierValidator
             options.SoftwareEntitlementTable.TableName, options.SoftwareEntitlementTable.PrimaryKeyColumn,
             options.SoftwareEntitlementTable.NameColumn, options.SoftwareEntitlementTable.QuantityColumn,
             options.SoftwareEntitlementTable.PcsPerLicenseColumn, options.SoftwareEntitlementTable.AllowMultipleVersionsColumn,
-            options.SoftwareEntitlementTable.GrantKindColumn, options.SoftwareEntitlementTable.UpdatedAtUtcColumn,
+            options.SoftwareEntitlementTable.GrantKindColumn,
+            options.SoftwareEntitlementTable.UserQuantityColumn, options.SoftwareEntitlementTable.DevicesPerUserColumn,
+            options.SoftwareEntitlementTable.DeviceQuantityColumn, options.SoftwareEntitlementTable.DevicesPerDeviceColumn,
+            options.SoftwareEntitlementTable.UpdatedAtUtcColumn,
             options.SoftwareEntitlementPatternTable.TableName, options.SoftwareEntitlementPatternTable.PrimaryKeyColumn,
             options.SoftwareEntitlementPatternTable.EntitlementForeignKeyColumn,
             options.SoftwareEntitlementPatternTable.ProductNameColumn, options.SoftwareEntitlementPatternTable.PublisherColumn,

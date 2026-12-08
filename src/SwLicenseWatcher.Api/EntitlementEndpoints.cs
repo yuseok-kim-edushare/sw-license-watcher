@@ -36,7 +36,7 @@ internal static class EntitlementEndpoints
             {
                 return InventoryCsv.File(
                     "entitlements.csv",
-                    ["Id", "Name", "GrantKind", "Quantity", "PcsPerLicense", "AllowMultipleVersions", "PcCapacity", "CompanyCount", "InstalledCount", "SeatCount", "SeatGap", "UnseatedCount", "DeviceOverage", "VersionOverage", "Patterns", "Seats", "UpdatedAtUtc"],
+                    ["Id", "Name", "UserQuantity", "DevicesPerUser", "DeviceQuantity", "DevicesPerDevice", "AllowMultipleVersions", "CompanyCount", "InstalledCount", "UserSeatCount", "UserGap", "UserDeviceOverage", "DeviceSeatCount", "DeviceGap", "DeviceSeatOverage", "UnseatedCount", "VersionOverage", "Patterns", "Seats", "UpdatedAtUtc"],
                     items.Select(EntitlementCsvRow));
             }
 
@@ -68,11 +68,12 @@ internal static class EntitlementEndpoints
             if (!SoftwareEntitlementValidator.TryValidate(
                     new SoftwareEntitlementWriteRequest(
                         request.Name,
-                        request.Quantity,
-                        request.Patterns,
-                        request.PcsPerLicense,
+                        request.UserQuantity,
+                        request.DevicesPerUser,
+                        request.DeviceQuantity,
+                        request.DevicesPerDevice,
                         request.AllowMultipleVersions,
-                        request.GrantKind,
+                        request.Patterns,
                         request.Seats),
                     out var validationError))
             {
@@ -141,17 +142,20 @@ internal static class EntitlementEndpoints
     [
         entry.Id.ToString(CultureInfo.InvariantCulture),
         entry.Name,
-        entry.GrantKind,
-        entry.Quantity.ToString(CultureInfo.InvariantCulture),
-        entry.PcsPerLicense.ToString(CultureInfo.InvariantCulture),
+        FormatOptional(entry.UserQuantity),
+        FormatOptional(entry.DevicesPerUser),
+        FormatOptional(entry.DeviceQuantity),
+        FormatOptional(entry.DevicesPerDevice),
         entry.AllowMultipleVersions ? "true" : "false",
-        entry.PcCapacity.ToString(CultureInfo.InvariantCulture),
         entry.CompanyCount.ToString(CultureInfo.InvariantCulture),
         entry.InstalledCount.ToString(CultureInfo.InvariantCulture),
-        entry.SeatCount.ToString(CultureInfo.InvariantCulture),
-        entry.SeatGap.ToString(CultureInfo.InvariantCulture),
+        entry.UserSeatCount.ToString(CultureInfo.InvariantCulture),
+        entry.UserGap.ToString(CultureInfo.InvariantCulture),
+        entry.UserDeviceOverage.ToString(CultureInfo.InvariantCulture),
+        entry.DeviceSeatCount.ToString(CultureInfo.InvariantCulture),
+        entry.DeviceGap.ToString(CultureInfo.InvariantCulture),
+        entry.DeviceSeatOverage.ToString(CultureInfo.InvariantCulture),
         entry.UnseatedCount.ToString(CultureInfo.InvariantCulture),
-        entry.DeviceOverage.ToString(CultureInfo.InvariantCulture),
         entry.VersionOverage.ToString(CultureInfo.InvariantCulture),
         string.Join("; ", entry.Patterns.Select(FormatPattern)),
         string.Join("; ", entry.Seats.Select(FormatSeat)),
@@ -173,6 +177,9 @@ internal static class EntitlementEndpoints
 
         return string.Join(" | ", parts);
     }
+
+    private static string FormatOptional(int? value) =>
+        value?.ToString(CultureInfo.InvariantCulture) ?? "";
 
     private static string FormatSeat(SoftwareEntitlementSeat seat)
     {

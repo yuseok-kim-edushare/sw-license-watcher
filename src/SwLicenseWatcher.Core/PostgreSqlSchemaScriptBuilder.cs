@@ -47,6 +47,11 @@ public sealed class PostgreSqlSchemaScriptBuilder : ISchemaScriptBuilder
         AddColumn(statements, schema, entitlement.TableName, entitlement.GrantKindColumn, $"varchar(16) NOT NULL DEFAULT '{EntitlementGrantKinds.Device}'");
         AddColumn(statements, schema, entitlement.TableName, entitlement.PcsPerLicenseColumn, "integer NOT NULL DEFAULT 1");
         AddColumn(statements, schema, entitlement.TableName, entitlement.AllowMultipleVersionsColumn, "boolean NOT NULL DEFAULT false");
+        AddColumn(statements, schema, entitlement.TableName, entitlement.UserQuantityColumn, "integer NULL");
+        AddColumn(statements, schema, entitlement.TableName, entitlement.DevicesPerUserColumn, "integer NULL");
+        AddColumn(statements, schema, entitlement.TableName, entitlement.DeviceQuantityColumn, "integer NULL");
+        AddColumn(statements, schema, entitlement.TableName, entitlement.DevicesPerDeviceColumn, "integer NULL");
+        statements.Add(BackfillEntitlementTerms(schema, entitlement));
         AddColumn(statements, schema, policy.TableName, policy.DefaultLicenseSourceColumn, "varchar(16)");
         AddColumn(statements, schema, pc.TableName, pc.AssignedHostNameColumn, "varchar(128)");
         AddColumn(statements, schema, pc.TableName, pc.AdminNotesColumn, "varchar(1024)");
@@ -252,6 +257,10 @@ public sealed class PostgreSqlSchemaScriptBuilder : ISchemaScriptBuilder
             {Q(entitlement.PcsPerLicenseColumn)} integer NOT NULL,
             {Q(entitlement.AllowMultipleVersionsColumn)} boolean NOT NULL,
             {Q(entitlement.GrantKindColumn)} varchar(16) NOT NULL,
+            {Q(entitlement.UserQuantityColumn)} integer NULL,
+            {Q(entitlement.DevicesPerUserColumn)} integer NULL,
+            {Q(entitlement.DeviceQuantityColumn)} integer NULL,
+            {Q(entitlement.DevicesPerDeviceColumn)} integer NULL,
             {Q(entitlement.UpdatedAtUtcColumn)} timestamptz NOT NULL
         )
         """;
@@ -306,6 +315,28 @@ public sealed class PostgreSqlSchemaScriptBuilder : ISchemaScriptBuilder
             CONSTRAINT {Q(Ident("FK", message.TableName, pc.TableName))} FOREIGN KEY ({Q(message.PcForeignKeyColumn)}) REFERENCES {schema}.{Q(pc.TableName)} ({Q(pc.PrimaryKeyColumn)}) ON DELETE CASCADE
         )
         """;
+
+    private static string BackfillEntitlementTerms(string schema, SoftwareEntitlementTableOptions entitlement)
+    {
+        var table = $"{schema}.{Q(entitlement.TableName)}";
+        return $"""
+            UPDATE {table}
+            SET {Q(entitlement.UserQuantityColumn)} = {Q(entitlement.QuantityColumn)},
+                {Q(entitlement.DevicesPerUserColumn)} = {Q(entitlement.PcsPerLicenseColumn)}
+            WHERE {Q(entitlement.GrantKindColumn)} = '{EntitlementGrantKinds.User}'
+              AND {Q(entitlement.UserQuantityColumn)} IS NULL
+              AND {Q(entitlement.DeviceQuantityColumn)} IS NULL
+            """
+            + "\n"
+            + $"""
+            UPDATE {table}
+            SET {Q(entitlement.DeviceQuantityColumn)} = {Q(entitlement.QuantityColumn)},
+                {Q(entitlement.DevicesPerDeviceColumn)} = {Q(entitlement.PcsPerLicenseColumn)}
+            WHERE {Q(entitlement.GrantKindColumn)} <> '{EntitlementGrantKinds.User}'
+              AND {Q(entitlement.UserQuantityColumn)} IS NULL
+              AND {Q(entitlement.DeviceQuantityColumn)} IS NULL
+            """;
+    }
 
     private static string BackfillInstalledAt(string schema, PcTableOptions pc)
     {

@@ -104,6 +104,12 @@ public class SqlServerSchemaScriptBuilderTests
         Assert.Contains("ADD [pcs_per_license] INT NOT NULL CONSTRAINT [DF_software_entitlement_pcs_per_license] DEFAULT(1);", sql);
         Assert.Contains("ADD [allow_multiple_versions] BIT NOT NULL CONSTRAINT [DF_software_entitlement_allow_multiple_versions] DEFAULT(0);", sql);
         Assert.Contains("ADD [grant_kind] NVARCHAR(16) NOT NULL CONSTRAINT [DF_software_entitlement_grant_kind] DEFAULT(N'device');", sql);
+        Assert.Contains("[user_quantity] INT NULL", sql);
+        Assert.Contains("[devices_per_user] INT NULL", sql);
+        Assert.Contains("[device_quantity] INT NULL", sql);
+        Assert.Contains("[devices_per_device] INT NULL", sql);
+        Assert.Contains("SET [user_quantity] = [quantity], [devices_per_user] = [pcs_per_license]", sql);
+        Assert.Contains("WHERE [grant_kind] = N'user' AND [user_quantity] IS NULL AND [device_quantity] IS NULL;", sql);
         Assert.Contains("CREATE TABLE [inventory].[software_entitlement_seat]", sql);
         Assert.Contains("CREATE TABLE [inventory].[software_entitlement_seat_pc]", sql);
         Assert.Contains("CREATE INDEX [IX_software_entitlement_seat_entitlement_id] ON [inventory].[software_entitlement_seat]([entitlement_id]);", sql);

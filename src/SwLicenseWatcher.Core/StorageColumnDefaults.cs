@@ -199,6 +199,10 @@ public static class StorageColumnDefaults
         target.PcsPerLicenseColumn = Pick(target.PcsPerLicenseColumn, defaults.PcsPerLicenseColumn);
         target.AllowMultipleVersionsColumn = Pick(target.AllowMultipleVersionsColumn, defaults.AllowMultipleVersionsColumn);
         target.GrantKindColumn = Pick(target.GrantKindColumn, defaults.GrantKindColumn);
+        target.UserQuantityColumn = Pick(target.UserQuantityColumn, defaults.UserQuantityColumn);
+        target.DevicesPerUserColumn = Pick(target.DevicesPerUserColumn, defaults.DevicesPerUserColumn);
+        target.DeviceQuantityColumn = Pick(target.DeviceQuantityColumn, defaults.DeviceQuantityColumn);
+        target.DevicesPerDeviceColumn = Pick(target.DevicesPerDeviceColumn, defaults.DevicesPerDeviceColumn);
         target.UpdatedAtUtcColumn = Pick(target.UpdatedAtUtcColumn, defaults.UpdatedAtUtcColumn);
     }
 

@@ -54,6 +54,20 @@ public static class AdminListSort
 
     public const string DeviceOverage = "deviceOverage";
 
+    public const string InstallGap = "installGap";
+
+    public const string UserQuantity = "userQuantity";
+
+    public const string UserGap = "userGap";
+
+    public const string UserDeviceOverage = "userDeviceOverage";
+
+    public const string DeviceQuantity = "deviceQuantity";
+
+    public const string DeviceGap = "deviceGap";
+
+    public const string DeviceSeatOverage = "deviceSeatOverage";
+
     public static IReadOnlySet<string> Devices { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
         DeviceCode, HostName, DomainName, OperatingSystem, AgentVersion, LastHeartbeatUtc, LastInventoryUtc, InstalledAtUtc
@@ -81,6 +95,6 @@ public static class AdminListSort
 
     public static IReadOnlySet<string> Entitlements { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
-        Name, Quantity, PcsPerLicense, SeatCount, UnseatedCount, DeviceOverage, VersionOverage, UpdatedAtUtc
+        Name, UserQuantity, UserGap, UserDeviceOverage, DeviceQuantity, DeviceGap, DeviceSeatOverage, UnseatedCount, VersionOverage, UpdatedAtUtc
     };
 }
