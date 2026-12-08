@@ -188,6 +188,9 @@ button.danger:hover:not(:disabled), button.logout:hover { color: var(--danger); 
 
 .form-grid { margin: 12px 0; }
 .form-grid .wide { flex: 1 1 240px; }
+.pattern-list { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 12px; }
+.pattern-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.pattern-row label { flex: 1 1 160px; }
 
 .pattern-helper {
   margin-top: 12px;

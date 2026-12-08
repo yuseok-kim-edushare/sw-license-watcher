@@ -25,6 +25,13 @@ internal static class ApiPipeline
             .TrySweepAsync(CancellationToken.None);
         await app.Services.GetRequiredService<WorkerUpdatePinService>()
             .SeedIfEmptyAsync(CancellationToken.None);
+        var deviceCa = app.Services.GetRequiredService<DurableDeviceCertificateAuthority>();
+        await app.Services.GetRequiredService<DeviceCaReconcileService>()
+            .TryReconcileAsync(CancellationToken.None);
+        if (deviceCa.FaultMessage is { } fault)
+        {
+            throw new InvalidOperationException(fault);
+        }
     }
 }
 

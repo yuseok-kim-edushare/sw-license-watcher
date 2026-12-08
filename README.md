@@ -167,6 +167,9 @@ SHA256SUMS.txt                                위 ZIP의 SHA-256
 - `StaleHeartbeatNotificationTable.TableName`
 - `UninstallRequestTable.TableName`
 - `SoftwareLicenseTable.TableName`
+- `DeviceCaTable.TableName`
+- `SoftwareEntitlementTable.TableName`
+- `SoftwareEntitlementPatternTable.TableName`
 - `WorkerUpdatePinTable.TableName`
 - `UserMessageTable.TableName`
 - `SoftwareRemovalTable.TableName`
@@ -181,6 +184,9 @@ SHA256SUMS.txt                                위 ZIP의 SHA-256
 - 하트비트 두절 알림 상태 테이블: `company_stale_heartbeat_notification`
 - 제거 요청 테이블: `company_pc_uninstall_request`
 - PC별 SW 라이선스 할당 테이블: `company_pc_sw_license`
+- 기기 CA 테이블: `company_device_ca`
+- 구매 수량 테이블: `company_sw_entitlement`
+- 구매 수량 패턴 테이블: `company_sw_entitlement_pattern`
 - Worker 업데이트 핀 테이블: `company_worker_update_pin`
 - 정책 테이블 기본 라이선스 컬럼: `default_license_source` (`managed`만)
 

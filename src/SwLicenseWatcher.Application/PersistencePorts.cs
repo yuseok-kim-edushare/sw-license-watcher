@@ -309,3 +309,38 @@ public interface IWorkerUpdatePinStore
         UpdateManifest pin,
         CancellationToken cancellationToken);
 }
+
+public interface IDeviceCaStore
+{
+    Task<DeviceCaStoredRow?> ReadAsync(CancellationToken cancellationToken);
+
+    Task<bool> TryInsertAsync(DeviceCaKeyMaterial material, CancellationToken cancellationToken);
+}
+
+public interface ISoftwareEntitlementStore
+{
+    Task<(int TotalCount, List<SoftwareEntitlementEntry> Items)> ListAsync(
+        int skip,
+        int take,
+        string? search,
+        CancellationToken cancellationToken,
+        string? sort = null,
+        bool sortDescending = false);
+
+    Task<SoftwareEntitlementEntry?> GetAsync(long id, CancellationToken cancellationToken);
+
+    Task<SoftwareEntitlementEntry> CreateAsync(
+        SoftwareEntitlementWriteRequest request,
+        CancellationToken cancellationToken);
+
+    Task<SoftwareEntitlementEntry?> UpdateAsync(
+        long id,
+        SoftwareEntitlementWriteRequest request,
+        CancellationToken cancellationToken);
+
+    Task<bool> DeleteAsync(long id, CancellationToken cancellationToken);
+
+    Task<SoftwareEntitlementPreviewResponse> PreviewAsync(
+        SoftwareEntitlementPreviewRequest request,
+        CancellationToken cancellationToken);
+}

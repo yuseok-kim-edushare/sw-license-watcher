@@ -31,6 +31,7 @@ public partial class App : IAsyncDisposable
     private readonly DashboardTabLifetime _tabs = new();
     private DevicesTab? _devicesTab;
     private SoftwareTab? _softwareTab;
+    private EntitlementsTab? _entitlementsTab;
     private ViolationsTab? _violationsTab;
     private PoliciesTab? _policiesTab;
     private UninstallTab? _uninstallTab;
@@ -41,6 +42,7 @@ public partial class App : IAsyncDisposable
     {
         "devices" => _devicesTab,
         "software" => _softwareTab,
+        "entitlements" => _entitlementsTab,
         "violations" => _violationsTab,
         "policies" => _policiesTab,
         "uninstall" => _uninstallTab,
@@ -284,6 +286,7 @@ public partial class App : IAsyncDisposable
     {
         _devicesTab = null;
         _softwareTab = null;
+        _entitlementsTab = null;
         _violationsTab = null;
         _policiesTab = null;
         _uninstallTab = null;

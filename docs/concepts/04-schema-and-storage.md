@@ -1,6 +1,6 @@
 # 04. 스키마와 저장소
 
-서버가 기억하는 것은 PC, 그 PC의 현재 설치 소프트웨어, 정책, 위반, 두절 알림을 이미 보냈는지, 제거 요청, PC별 라이선스 할당, Worker 업데이트 핀, 사용자 메시지입니다. 체크포인트 파일이나 메시지 큐 테이블은 없습니다. 에이전트 쪽 재전송 상태는 PC 로컬 큐입니다.
+서버가 기억하는 것은 PC, 그 PC의 현재 설치 소프트웨어, 정책, 위반, 두절 알림을 이미 보냈는지, 제거 요청, PC별 라이선스 할당, 구매 수량, Worker 업데이트 핀, 사용자 메시지, 기기 CA 키 한 행입니다. 체크포인트 파일이나 메시지 큐 테이블은 없습니다. 에이전트 쪽 재전송 상태는 PC 로컬 큐입니다.
 
 ---
 
@@ -36,6 +36,9 @@
 | `StaleHeartbeatNotificationTable` | `stale_heartbeat_notification` | `company_stale_heartbeat_notification` |
 | `UninstallRequestTable` | `pc_uninstall_request` | `company_pc_uninstall_request` |
 | `SoftwareLicenseTable` | `pc_sw_license` | `company_pc_sw_license` |
+| `DeviceCaTable` | `device_ca` | `company_device_ca` |
+| `SoftwareEntitlementTable` | `software_entitlement` | `company_sw_entitlement` |
+| `SoftwareEntitlementPatternTable` | `software_entitlement_pattern` | `company_sw_entitlement_pattern` |
 | `WorkerUpdatePinTable` | `worker_update_pin` | `company_worker_update_pin` |
 | `UserMessageTable` | `pc_user_message` | 예시 JSON은 이 섹션을 덮지 않음. 기본 이름 유지 |
 | `SoftwareRemovalTable` | `pc_software_removal` | 예시 JSON은 이 섹션을 덮지 않음. 기본 이름 유지 |
@@ -92,11 +95,11 @@ DB 밖에 서버 디스크가 소유하는 것이 있습니다.
 
 | 파일 | 내용 | 잃으면 |
 |---|---|---|
-| `device-ca.mldsa87.json` | ML-DSA-87 CA 개인키·공개키 JSON | 기존 기기 인증서를 검증하지 못함. 새 CA로 바뀌면 이미 발급된 인증서 경로가 깨짐 |
+| `device-ca.mldsa87.json` | ML-DSA-87 CA 개인키·공개키 JSON. 같은 내용이 `device_ca` 한 행에도 있음 | 파일만 없으면 그 행으로 파일을 다시 씀. 둘 다 없고 DB도 안 되면 새 키를 만들지 않음. 공개키가 다르면 프로세스가 멈춤 |
 | `update-packages/` | GitHub에서 받은 ZIP 캐시 | 다시 가져오기 전까지 그 버전 패키지 GET이 404 |
 | Worker 핀 행 | 버전, URL, SHA-256, Authenticode 요구, 롤백 분 | DB에 있음. 파일 캐시와 별개 |
 
-CA 파일은 콘텐츠 루트 기준 상대 경로이고 `DeviceEnrollment:CaKeyPath`로 바꿉니다. 없으면 API가 키를 만들어 임시 파일 후 `File.Move`합니다. DPAPI도 ACL도 적용하지 않습니다. [06](./06-device-crypto-and-trust.md).
+CA 파일은 콘텐츠 루트 기준 상대 경로이고 `DeviceEnrollment:CaKeyPath`로 바꿉니다. 기동 때 파일과 `device_ca` 한 행을 맞춥니다. 행이 있고 파일이 없으면 그 행으로 파일을 덮어 씁니다. 파일만 있으면 그 내용으로 행을 넣고, DB가 아직 안 되면 파일로 발급하면서 다시 시도합니다. 둘 다 없고 DB에 닿으면 키를 한 번 만들어 행을 먼저 넣은 뒤 그 행으로 파일을 씁니다. 슬롯은 1이고 그 칸이 유일해서, 프로세스가 둘이면 먼저 넣은 행이 이깁니다. 둘 다 없고 DB도 안 되면 새 키를 만들지 않습니다. 알고리즘·공개키·개인키가 다르면 어느 쪽도 고르지 않고 프로세스를 멈춥니다. 개인키는 관리 화면과 GET API로 나가지 않습니다. 기기 인증서는 PC 행에 있고 이 테이블에 다시 복사하지 않습니다. DPAPI도 ACL도 적용하지 않습니다. [06](./06-device-crypto-and-trust.md).
 
 ---
 

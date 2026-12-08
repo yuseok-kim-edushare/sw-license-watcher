@@ -87,6 +87,8 @@ public class RelationalDialectSqlTests
         Assert.Contains("DATETIME(6)", sql, StringComparison.Ordinal);
         Assert.Contains("information_schema.COLUMNS", sql, StringComparison.Ordinal);
         Assert.Contains("`pc_software_removal`", sql, StringComparison.Ordinal);
+        Assert.Contains("`device_ca`", sql, StringComparison.Ordinal);
+        Assert.Contains("`software_entitlement`", sql, StringComparison.Ordinal);
         Assert.Contains("`product_key`", sql, StringComparison.Ordinal);
     }
 
@@ -101,6 +103,8 @@ public class RelationalDialectSqlTests
         Assert.Contains("WHERE \"device_id\" IS NOT NULL", sql, StringComparison.Ordinal);
         Assert.Contains("ADD COLUMN IF NOT EXISTS", sql, StringComparison.Ordinal);
         Assert.Contains("\"pc_software_removal\"", sql, StringComparison.Ordinal);
+        Assert.Contains("\"device_ca\"", sql, StringComparison.Ordinal);
+        Assert.Contains("\"software_entitlement\"", sql, StringComparison.Ordinal);
         Assert.Contains("\"product_key\"", sql, StringComparison.Ordinal);
     }
 

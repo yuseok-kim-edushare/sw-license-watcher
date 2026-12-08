@@ -20,6 +20,9 @@ public sealed class MySqlSchemaScriptBuilder : ISchemaScriptBuilder
         var workerPin = options.WorkerUpdatePinTable;
         var userMessage = options.UserMessageTable;
         var removal = options.SoftwareRemovalTable;
+        var deviceCa = options.DeviceCaTable;
+        var entitlement = options.SoftwareEntitlementTable;
+        var entitlementPattern = options.SoftwareEntitlementPatternTable;
         var statements = new List<string>();
 
         statements.Add(CreatePc(pc));
@@ -32,6 +35,9 @@ public sealed class MySqlSchemaScriptBuilder : ISchemaScriptBuilder
         statements.Add(CreateWorkerPin(workerPin));
         statements.Add(CreateUserMessage(userMessage, pc));
         statements.Add(CreateSoftwareRemoval(removal, pc));
+        statements.Add(CreateDeviceCa(deviceCa));
+        statements.Add(CreateEntitlement(entitlement));
+        statements.Add(CreateEntitlementPattern(entitlementPattern, entitlement));
 
         AddColumn(statements, policy.TableName, policy.DefaultLicenseSourceColumn, "VARCHAR(16) NULL");
         AddColumn(statements, pc.TableName, pc.AssignedHostNameColumn, "VARCHAR(128) NULL");
@@ -71,6 +77,7 @@ public sealed class MySqlSchemaScriptBuilder : ISchemaScriptBuilder
         AddIndex(statements, userMessage.TableName, userMessage.StatusColumn);
         AddIndex(statements, removal.TableName, removal.PcForeignKeyColumn);
         AddIndex(statements, removal.TableName, removal.StatusColumn);
+        AddIndex(statements, entitlementPattern.TableName, entitlementPattern.EntitlementForeignKeyColumn);
         return statements;
     }
 
@@ -221,6 +228,38 @@ public sealed class MySqlSchemaScriptBuilder : ISchemaScriptBuilder
             {Q(removal.CompletedAtUtcColumn)} DATETIME(6) NULL,
             {Q(removal.ResultMessageColumn)} VARCHAR(256) NULL,
             CONSTRAINT {Q(Ident("FK", removal.TableName, pc.TableName))} FOREIGN KEY ({Q(removal.PcForeignKeyColumn)}) REFERENCES {Q(pc.TableName)} ({Q(pc.PrimaryKeyColumn)}) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        """;
+
+    private static string CreateDeviceCa(DeviceCaTableOptions deviceCa) => $"""
+        CREATE TABLE IF NOT EXISTS {Q(deviceCa.TableName)} (
+            {Q(deviceCa.SlotColumn)} INT NOT NULL,
+            {Q(deviceCa.AlgorithmColumn)} VARCHAR(32) NOT NULL,
+            {Q(deviceCa.PublicKeyColumn)} LONGTEXT NOT NULL,
+            {Q(deviceCa.PrivateKeyColumn)} LONGTEXT NOT NULL,
+            CONSTRAINT {Q(Ident("PK", deviceCa.TableName))} PRIMARY KEY ({Q(deviceCa.SlotColumn)})
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        """;
+
+    private static string CreateEntitlement(SoftwareEntitlementTableOptions entitlement) => $"""
+        CREATE TABLE IF NOT EXISTS {Q(entitlement.TableName)} (
+            {Q(entitlement.PrimaryKeyColumn)} BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            {Q(entitlement.NameColumn)} VARCHAR(256) NOT NULL,
+            {Q(entitlement.QuantityColumn)} INT NOT NULL,
+            {Q(entitlement.UpdatedAtUtcColumn)} DATETIME(6) NOT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        """;
+
+    private static string CreateEntitlementPattern(
+        SoftwareEntitlementPatternTableOptions pattern,
+        SoftwareEntitlementTableOptions entitlement) => $"""
+        CREATE TABLE IF NOT EXISTS {Q(pattern.TableName)} (
+            {Q(pattern.PrimaryKeyColumn)} BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            {Q(pattern.EntitlementForeignKeyColumn)} BIGINT NOT NULL,
+            {Q(pattern.ProductNameColumn)} VARCHAR(256) NOT NULL,
+            {Q(pattern.PublisherColumn)} VARCHAR(256) NULL,
+            {Q(pattern.VersionPatternColumn)} VARCHAR(64) NULL,
+            CONSTRAINT {Q(Ident("FK", pattern.TableName, entitlement.TableName))} FOREIGN KEY ({Q(pattern.EntitlementForeignKeyColumn)}) REFERENCES {Q(entitlement.TableName)} ({Q(entitlement.PrimaryKeyColumn)}) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
         """;
 

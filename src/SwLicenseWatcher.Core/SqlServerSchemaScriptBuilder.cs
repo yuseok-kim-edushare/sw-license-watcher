@@ -29,6 +29,9 @@ public sealed class SqlServerSchemaScriptBuilder : ISchemaScriptBuilder
         var workerPin = options.WorkerUpdatePinTable;
         var userMessage = options.UserMessageTable;
         var removal = options.SoftwareRemovalTable;
+        var deviceCa = options.DeviceCaTable;
+        var entitlement = options.SoftwareEntitlementTable;
+        var entitlementPattern = options.SoftwareEntitlementPatternTable;
 
         var sql = new StringBuilder();
         sql.AppendLine($"IF SCHEMA_ID(N'{schemaLiteral}') IS NULL EXEC(N'CREATE SCHEMA [{schemaCommandIdentifier}]');");
@@ -189,6 +192,36 @@ public sealed class SqlServerSchemaScriptBuilder : ISchemaScriptBuilder
         sql.AppendLine(");");
         sql.AppendLine("END");
         sql.AppendLine();
+        AppendTableIfMissing(sql, schema, deviceCa.TableName);
+        sql.AppendLine($"CREATE TABLE [{schema}].[{Escape(deviceCa.TableName)}] (");
+        sql.AppendLine($"    [{Escape(deviceCa.SlotColumn)}] INT NOT NULL,");
+        sql.AppendLine($"    [{Escape(deviceCa.AlgorithmColumn)}] NVARCHAR(32) NOT NULL,");
+        sql.AppendLine($"    [{Escape(deviceCa.PublicKeyColumn)}] NVARCHAR(MAX) NOT NULL,");
+        sql.AppendLine($"    [{Escape(deviceCa.PrivateKeyColumn)}] NVARCHAR(MAX) NOT NULL,");
+        sql.AppendLine($"    CONSTRAINT [{Escape(BuildIdentifier("PK", deviceCa.TableName))}] PRIMARY KEY ([{Escape(deviceCa.SlotColumn)}])");
+        sql.AppendLine(");");
+        sql.AppendLine("END");
+        sql.AppendLine();
+        AppendTableIfMissing(sql, schema, entitlement.TableName);
+        sql.AppendLine($"CREATE TABLE [{schema}].[{Escape(entitlement.TableName)}] (");
+        sql.AppendLine($"    [{Escape(entitlement.PrimaryKeyColumn)}] BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,");
+        sql.AppendLine($"    [{Escape(entitlement.NameColumn)}] NVARCHAR(256) NOT NULL,");
+        sql.AppendLine($"    [{Escape(entitlement.QuantityColumn)}] INT NOT NULL,");
+        sql.AppendLine($"    [{Escape(entitlement.UpdatedAtUtcColumn)}] DATETIMEOFFSET NOT NULL");
+        sql.AppendLine(");");
+        sql.AppendLine("END");
+        sql.AppendLine();
+        AppendTableIfMissing(sql, schema, entitlementPattern.TableName);
+        sql.AppendLine($"CREATE TABLE [{schema}].[{Escape(entitlementPattern.TableName)}] (");
+        sql.AppendLine($"    [{Escape(entitlementPattern.PrimaryKeyColumn)}] BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,");
+        sql.AppendLine($"    [{Escape(entitlementPattern.EntitlementForeignKeyColumn)}] BIGINT NOT NULL,");
+        sql.AppendLine($"    [{Escape(entitlementPattern.ProductNameColumn)}] NVARCHAR(256) NOT NULL,");
+        sql.AppendLine($"    [{Escape(entitlementPattern.PublisherColumn)}] NVARCHAR(256) NULL,");
+        sql.AppendLine($"    [{Escape(entitlementPattern.VersionPatternColumn)}] NVARCHAR(64) NULL,");
+        sql.AppendLine($"    CONSTRAINT [{Escape(BuildIdentifier("FK", entitlementPattern.TableName, entitlement.TableName))}] FOREIGN KEY ([{Escape(entitlementPattern.EntitlementForeignKeyColumn)}]) REFERENCES [{schema}].[{Escape(entitlement.TableName)}]([{Escape(entitlement.PrimaryKeyColumn)}]) ON DELETE CASCADE");
+        sql.AppendLine(");");
+        sql.AppendLine("END");
+        sql.AppendLine();
         AppendColumnIfMissing(sql, schema, policy.TableName, policy.DefaultLicenseSourceColumn, "NVARCHAR(16) NULL");
         AppendColumnIfMissing(sql, schema, pc.TableName, pc.AssignedHostNameColumn, "NVARCHAR(128) NULL");
         AppendColumnIfMissing(sql, schema, pc.TableName, pc.AdminNotesColumn, "NVARCHAR(1024) NULL");
@@ -231,6 +264,7 @@ public sealed class SqlServerSchemaScriptBuilder : ISchemaScriptBuilder
         AppendIndexIfMissing(sql, schema, userMessage.TableName, userMessage.StatusColumn);
         AppendIndexIfMissing(sql, schema, removal.TableName, removal.PcForeignKeyColumn);
         AppendIndexIfMissing(sql, schema, removal.TableName, removal.StatusColumn);
+        AppendIndexIfMissing(sql, schema, entitlementPattern.TableName, entitlementPattern.EntitlementForeignKeyColumn);
         return sql.ToString();
     }
 
@@ -400,7 +434,16 @@ public static class SqlIdentifierValidator
             options.SoftwareRemovalTable.DisplayVersionColumn, options.SoftwareRemovalTable.PublisherColumn,
             options.SoftwareRemovalTable.RemovalModeColumn, options.SoftwareRemovalTable.RequestedAtUtcColumn,
             options.SoftwareRemovalTable.ExpiresAtUtcColumn, options.SoftwareRemovalTable.ConsumedAtUtcColumn,
-            options.SoftwareRemovalTable.CompletedAtUtcColumn, options.SoftwareRemovalTable.ResultMessageColumn
+            options.SoftwareRemovalTable.CompletedAtUtcColumn, options.SoftwareRemovalTable.ResultMessageColumn,
+            options.DeviceCaTable.TableName, options.DeviceCaTable.SlotColumn, options.DeviceCaTable.AlgorithmColumn,
+            options.DeviceCaTable.PublicKeyColumn, options.DeviceCaTable.PrivateKeyColumn,
+            options.SoftwareEntitlementTable.TableName, options.SoftwareEntitlementTable.PrimaryKeyColumn,
+            options.SoftwareEntitlementTable.NameColumn, options.SoftwareEntitlementTable.QuantityColumn,
+            options.SoftwareEntitlementTable.UpdatedAtUtcColumn,
+            options.SoftwareEntitlementPatternTable.TableName, options.SoftwareEntitlementPatternTable.PrimaryKeyColumn,
+            options.SoftwareEntitlementPatternTable.EntitlementForeignKeyColumn,
+            options.SoftwareEntitlementPatternTable.ProductNameColumn, options.SoftwareEntitlementPatternTable.PublisherColumn,
+            options.SoftwareEntitlementPatternTable.VersionPatternColumn
         };
 
         if (identifiers.Any(identifier => !IsValid(identifier, maxLength)))

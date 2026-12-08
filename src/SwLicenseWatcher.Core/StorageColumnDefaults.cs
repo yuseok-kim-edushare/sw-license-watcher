@@ -14,6 +14,9 @@ public static class StorageColumnDefaults
         options.WorkerUpdatePinTable ??= new WorkerUpdatePinTableOptions();
         options.UserMessageTable ??= new UserMessageTableOptions();
         options.SoftwareRemovalTable ??= new SoftwareRemovalTableOptions();
+        options.DeviceCaTable ??= new DeviceCaTableOptions();
+        options.SoftwareEntitlementTable ??= new SoftwareEntitlementTableOptions();
+        options.SoftwareEntitlementPatternTable ??= new SoftwareEntitlementPatternTableOptions();
 
         Apply(options.PcTable, new PcTableOptions());
         Apply(options.InstalledSoftwareTable, new InstalledSoftwareTableOptions());
@@ -25,6 +28,9 @@ public static class StorageColumnDefaults
         Apply(options.WorkerUpdatePinTable, new WorkerUpdatePinTableOptions());
         Apply(options.UserMessageTable, new UserMessageTableOptions());
         Apply(options.SoftwareRemovalTable, new SoftwareRemovalTableOptions());
+        Apply(options.DeviceCaTable, new DeviceCaTableOptions());
+        Apply(options.SoftwareEntitlementTable, new SoftwareEntitlementTableOptions());
+        Apply(options.SoftwareEntitlementPatternTable, new SoftwareEntitlementPatternTableOptions());
     }
 
     private static void Apply(PcTableOptions target, PcTableOptions defaults)
@@ -169,6 +175,34 @@ public static class StorageColumnDefaults
         target.ConsumedAtUtcColumn = Pick(target.ConsumedAtUtcColumn, defaults.ConsumedAtUtcColumn);
         target.CompletedAtUtcColumn = Pick(target.CompletedAtUtcColumn, defaults.CompletedAtUtcColumn);
         target.ResultMessageColumn = Pick(target.ResultMessageColumn, defaults.ResultMessageColumn);
+    }
+
+    private static void Apply(DeviceCaTableOptions target, DeviceCaTableOptions defaults)
+    {
+        target.TableName = Pick(target.TableName, defaults.TableName);
+        target.SlotColumn = Pick(target.SlotColumn, defaults.SlotColumn);
+        target.AlgorithmColumn = Pick(target.AlgorithmColumn, defaults.AlgorithmColumn);
+        target.PublicKeyColumn = Pick(target.PublicKeyColumn, defaults.PublicKeyColumn);
+        target.PrivateKeyColumn = Pick(target.PrivateKeyColumn, defaults.PrivateKeyColumn);
+    }
+
+    private static void Apply(SoftwareEntitlementTableOptions target, SoftwareEntitlementTableOptions defaults)
+    {
+        target.TableName = Pick(target.TableName, defaults.TableName);
+        target.PrimaryKeyColumn = Pick(target.PrimaryKeyColumn, defaults.PrimaryKeyColumn);
+        target.NameColumn = Pick(target.NameColumn, defaults.NameColumn);
+        target.QuantityColumn = Pick(target.QuantityColumn, defaults.QuantityColumn);
+        target.UpdatedAtUtcColumn = Pick(target.UpdatedAtUtcColumn, defaults.UpdatedAtUtcColumn);
+    }
+
+    private static void Apply(SoftwareEntitlementPatternTableOptions target, SoftwareEntitlementPatternTableOptions defaults)
+    {
+        target.TableName = Pick(target.TableName, defaults.TableName);
+        target.PrimaryKeyColumn = Pick(target.PrimaryKeyColumn, defaults.PrimaryKeyColumn);
+        target.EntitlementForeignKeyColumn = Pick(target.EntitlementForeignKeyColumn, defaults.EntitlementForeignKeyColumn);
+        target.ProductNameColumn = Pick(target.ProductNameColumn, defaults.ProductNameColumn);
+        target.PublisherColumn = Pick(target.PublisherColumn, defaults.PublisherColumn);
+        target.VersionPatternColumn = Pick(target.VersionPatternColumn, defaults.VersionPatternColumn);
     }
 
     private static string Pick(string? value, string fallback) =>

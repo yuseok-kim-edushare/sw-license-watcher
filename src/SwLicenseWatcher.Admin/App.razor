@@ -60,6 +60,7 @@ else
             <nav class="tabs">
                 <button type="button" class="tab @(_tabs.IsActive("devices") ? "is-active" : null)" @onclick="@(() => SelectTab("devices"))">PC 목록</button>
                 <button type="button" class="tab @(_tabs.IsActive("software") ? "is-active" : null)" @onclick="@(() => SelectTab("software"))">소프트웨어</button>
+                <button type="button" class="tab @(_tabs.IsActive("entitlements") ? "is-active" : null)" @onclick="@(() => SelectTab("entitlements"))">구매</button>
                 <button type="button" class="tab @(_tabs.IsActive("violations") ? "is-active" : null)" @onclick="@(() => SelectTab("violations"))">위반</button>
                 <button type="button" class="tab @(_tabs.IsActive("policies") ? "is-active" : null)" @onclick="@(() => SelectTab("policies"))">정책</button>
                 <button type="button" class="tab @(_tabs.IsActive("uninstall") ? "is-active" : null)" @onclick="@(() => SelectTab("uninstall"))">제거 요청</button>
@@ -76,6 +77,12 @@ else
             {
                 <div hidden="@(!_tabs.IsActive("software"))">
                     <SoftwareTab @ref="_softwareTab" Refreshed="OnRefreshed" />
+                </div>
+            }
+            @if (_tabs.IsVisited("entitlements"))
+            {
+                <div hidden="@(!_tabs.IsActive("entitlements"))">
+                    <EntitlementsTab @ref="_entitlementsTab" Refreshed="OnRefreshed" />
                 </div>
             }
             @if (_tabs.IsVisited("violations"))

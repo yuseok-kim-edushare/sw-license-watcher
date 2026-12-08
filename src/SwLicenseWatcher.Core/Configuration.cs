@@ -355,6 +355,12 @@ public sealed class SqlServerStorageOptions
     public UserMessageTableOptions UserMessageTable { get; set; } = new();
 
     public SoftwareRemovalTableOptions SoftwareRemovalTable { get; set; } = new();
+
+    public DeviceCaTableOptions DeviceCaTable { get; set; } = new();
+
+    public SoftwareEntitlementTableOptions SoftwareEntitlementTable { get; set; } = new();
+
+    public SoftwareEntitlementPatternTableOptions SoftwareEntitlementPatternTable { get; set; } = new();
 }
 
 public sealed class PcTableOptions
@@ -598,6 +604,47 @@ public sealed class SoftwareRemovalTableOptions
     public string CompletedAtUtcColumn { get; set; } = "completed_at_utc";
 
     public string ResultMessageColumn { get; set; } = "result_message";
+}
+
+public sealed class DeviceCaTableOptions
+{
+    public string TableName { get; set; } = "device_ca";
+
+    public string SlotColumn { get; set; } = "ca_slot";
+
+    public string AlgorithmColumn { get; set; } = "algorithm";
+
+    public string PublicKeyColumn { get; set; } = "public_key";
+
+    public string PrivateKeyColumn { get; set; } = "private_key";
+}
+
+public sealed class SoftwareEntitlementTableOptions
+{
+    public string TableName { get; set; } = "software_entitlement";
+
+    public string PrimaryKeyColumn { get; set; } = "entitlement_id";
+
+    public string NameColumn { get; set; } = "entitlement_name";
+
+    public string QuantityColumn { get; set; } = "quantity";
+
+    public string UpdatedAtUtcColumn { get; set; } = "updated_at_utc";
+}
+
+public sealed class SoftwareEntitlementPatternTableOptions
+{
+    public string TableName { get; set; } = "software_entitlement_pattern";
+
+    public string PrimaryKeyColumn { get; set; } = "entitlement_pattern_id";
+
+    public string EntitlementForeignKeyColumn { get; set; } = "entitlement_id";
+
+    public string ProductNameColumn { get; set; } = "product_name";
+
+    public string PublisherColumn { get; set; } = "publisher";
+
+    public string VersionPatternColumn { get; set; } = "version_pattern";
 }
 
 public static class UserMessageGrant

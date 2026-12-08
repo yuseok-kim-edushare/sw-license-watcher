@@ -1,0 +1,262 @@
+@inherits AdminTabComponent
+@using static DashboardPresentation
+@inject IJSRuntime Js
+
+<section class="card">
+    <h2>@(_id is null ? "구매 수량 추가" : "구매 수량 수정")</h2>
+    @if (!string.IsNullOrEmpty(_formError))
+    {
+        <p class="error">@_formError</p>
+    }
+    <div class="form-grid">
+        <label>이름<input maxlength="256" @bind="_name" @bind:after="ClearPreview" /></label>
+        <label>구매 수량<input type="number" min="0" max="1000000" @bind="_quantity" @bind:after="ClearPreview" /></label>
+    </div>
+    <p class="hint">한 구매에 표시 이름 패턴을 여러 개 둡니다. `*`와 `?`를 쓰고, 버전은 버전 칸에 적습니다. 맞는 설치가 있는 PC를 한 대씩 세고, BYO와 black은 뺍니다. 수량을 고치면 이전 수량은 덮어씁니다.</p>
+    <div class="pattern-list">
+        @for (var index = 0; index < _patterns.Count; index++)
+        {
+            var current = index;
+            <div class="pattern-row">
+                <label>제품 이름
+                    <input maxlength="256" @bind:get="_patterns[current].Product" @bind:set="value => SetProduct(current, value)" />
+                </label>
+                <label>게시자
+                    <input maxlength="256" @bind:get="_patterns[current].Publisher" @bind:set="value => SetPublisher(current, value)" />
+                </label>
+                <label>버전 패턴
+                    <input maxlength="64" @bind:get="_patterns[current].Version" @bind:set="value => SetVersion(current, value)" />
+                </label>
+                <button type="button" disabled="@(_patterns.Count == 1)" @onclick="() => RemovePattern(current)">패턴 빼기</button>
+            </div>
+        }
+    </div>
+    <div class="form-actions">
+        <button type="button" disabled="@(_patterns.Count >= 20)" @onclick="AddPattern">패턴 추가</button>
+        <button type="button" class="primary" @onclick="SaveAsync">저장</button>
+        <button type="button" @onclick="PreviewAsync">미리보기</button>
+        <button type="button" @onclick="ResetForm">새로 만들기</button>
+        <button type="button" class="danger" disabled="@(_id is null)" @onclick="DeleteAsync">삭제</button>
+    </div>
+    @if (_preview is not null)
+    {
+        <div class="preview-panel">
+            <p class="meta">구매 @_quantity 대, 회사 @_preview.CompanyCount 대, 설치 @_preview.InstalledCount 대, 차이 @_preview.Gap.</p>
+            <p class="hint">차이는 설치에서 구매를 뺀 오늘 값입니다. 양수면 오늘 설치가 구매보다 많습니다.</p>
+            @if (_preview.OverlappingDeviceCount > 0)
+            {
+                <p class="hint">다른 구매와 PC가 @_preview.OverlappingDeviceCount 대 겹칩니다. @string.Join(", ", _preview.OverlappingNames)</p>
+            }
+        </div>
+    }
+</section>
+
+<div class="toolbar">
+    <label>검색
+        <input type="search" maxlength="256" @bind="Search" @bind:event="oninput" @onkeydown="OnSearchKey" />
+    </label>
+    <button type="button" class="primary" @onclick="QueryAsync">조회</button>
+    <button type="button" @onclick="@(() => DownloadCsvAsync("/api/entitlements", "entitlements.csv"))">CSV 다운로드</button>
+</div>
+@if (!string.IsNullOrEmpty(Error))
+{
+    <p class="error">@Error</p>
+}
+<p class="meta">@Meta</p>
+<table class="data">
+    <thead>
+        <tr>
+            <SortHeader Title="이름" Column="@AdminListSort.Name" ActiveColumn="@SortColumn" Descending="SortDescending" OnSort="ToggleSortAsync" />
+            <SortHeader Title="구매" Column="@AdminListSort.Quantity" ActiveColumn="@SortColumn" Descending="SortDescending" OnSort="ToggleSortAsync" />
+            <SortHeader Title="회사" Column="@AdminListSort.CompanyCount" ActiveColumn="@SortColumn" Descending="SortDescending" OnSort="ToggleSortAsync" />
+            <SortHeader Title="설치" Column="@AdminListSort.InstalledCount" ActiveColumn="@SortColumn" Descending="SortDescending" OnSort="ToggleSortAsync" />
+            <SortHeader Title="차이" Column="@AdminListSort.Gap" ActiveColumn="@SortColumn" Descending="SortDescending" OnSort="ToggleSortAsync" />
+            <SortHeader Title="수정 시각" Column="@AdminListSort.UpdatedAtUtc" ActiveColumn="@SortColumn" Descending="SortDescending" OnSort="ToggleSortAsync" />
+        </tr>
+    </thead>
+    <tbody>
+        @if (_items.Count == 0)
+        {
+            <tr><td class="empty" colspan="6">항목이 없습니다.</td></tr>
+        }
+        else
+        {
+            @foreach (var row in _items)
+            {
+                <tr>
+                    <td><button type="button" class="linkish" @onclick="@(() => FillForm(row))">@Dash(row.Name)</button></td>
+                    <td>@row.Quantity</td>
+                    <td>@row.CompanyCount</td>
+                    <td>@row.InstalledCount</td>
+                    <td class="@(row.Gap > 0 ? "warn" : null)">@row.Gap</td>
+                    <td>@FormatTime(row.UpdatedAtUtc)</td>
+                </tr>
+            }
+        }
+    </tbody>
+</table>
+<Pagination From="PageFrom" To="PageTo" Total="TotalCount" CanPrev="CanPrev" CanNext="CanNext"
+            Previous="PrevPageAsync" Next="NextPageAsync" />
+
+@code {
+    private readonly List<PatternDraft> _patterns = [new()];
+    private IReadOnlyList<SoftwareEntitlementEntry> _items = [];
+    private string _formError = "";
+    private string _name = "";
+    private int _quantity;
+    private long? _id;
+    private SoftwareEntitlementPreviewResponse? _preview;
+
+    public override Task RefreshAsync() => LoadAsync(async () =>
+    {
+        var data = await Api.GetEntitlementsAsync(PagingQuery());
+        _items = data.Items ?? [];
+        TotalCount = data.TotalCount;
+    });
+
+    private void FillForm(SoftwareEntitlementEntry row)
+    {
+        _formError = "";
+        _preview = null;
+        _id = row.Id;
+        _name = row.Name;
+        _quantity = row.Quantity;
+        _patterns.Clear();
+        foreach (var pattern in row.Patterns)
+        {
+            _patterns.Add(new PatternDraft
+            {
+                Product = pattern.ProductName,
+                Publisher = pattern.Publisher ?? "",
+                Version = pattern.VersionPattern ?? ""
+            });
+        }
+
+        if (_patterns.Count == 0)
+        {
+            _patterns.Add(new PatternDraft());
+        }
+    }
+
+    private void ResetForm()
+    {
+        _id = null;
+        _name = "";
+        _quantity = 0;
+        _formError = "";
+        _preview = null;
+        _patterns.Clear();
+        _patterns.Add(new PatternDraft());
+    }
+
+    private void ClearPreview() => _preview = null;
+
+    private void AddPattern()
+    {
+        if (_patterns.Count >= 20)
+        {
+            return;
+        }
+
+        _patterns.Add(new PatternDraft());
+        _preview = null;
+    }
+
+    private void RemovePattern(int index)
+    {
+        if (_patterns.Count == 1 || index < 0 || index >= _patterns.Count)
+        {
+            return;
+        }
+
+        _patterns.RemoveAt(index);
+        _preview = null;
+    }
+
+    private void SetProduct(int index, string? value)
+    {
+        _patterns[index].Product = value ?? "";
+        _preview = null;
+    }
+
+    private void SetPublisher(int index, string? value)
+    {
+        _patterns[index].Publisher = value ?? "";
+        _preview = null;
+    }
+
+    private void SetVersion(int index, string? value)
+    {
+        _patterns[index].Version = value ?? "";
+        _preview = null;
+    }
+
+    private bool TryBuildRequest(out SoftwareEntitlementWriteRequest request)
+    {
+        request = new SoftwareEntitlementWriteRequest(
+            _name.Trim(),
+            _quantity,
+            _patterns.Select(pattern => new SoftwareEntitlementPattern(
+                pattern.Product.Trim(),
+                EmptyToNull(pattern.Publisher),
+                EmptyToNull(pattern.Version))).ToList());
+        return true;
+    }
+
+    private async Task PreviewAsync()
+    {
+        _formError = "";
+        TryBuildRequest(out var request);
+        var previewRequest = new SoftwareEntitlementPreviewRequest(request.Name, request.Quantity, request.Patterns, _id);
+        SoftwareEntitlementPreviewResponse? preview = null;
+        var succeeded = await Requests.RunAsync(async () =>
+        {
+            preview = await Api.PreviewEntitlementAsync(previewRequest);
+        }, message => _formError = message);
+        if (succeeded)
+        {
+            _preview = preview;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        _formError = "";
+        TryBuildRequest(out var request);
+        SoftwareEntitlementEntry? saved = null;
+        var succeeded = await Requests.RunAsync(async () =>
+        {
+            saved = _id is { } id
+                ? await Api.UpdateEntitlementAsync(id, request)
+                : await Api.CreateEntitlementAsync(request);
+        }, message => _formError = message);
+        if (succeeded && saved is not null)
+        {
+            FillForm(saved);
+            await RefreshAsync();
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (_id is not { } id || !await Js.InvokeAsync<bool>("confirm", "이 구매 수량을 삭제할까요?"))
+        {
+            return;
+        }
+
+        _formError = "";
+        var succeeded = await Requests.RunAsync(() => Api.DeleteEntitlementAsync(id), message => _formError = message);
+        if (succeeded)
+        {
+            ResetForm();
+            await RefreshAsync();
+        }
+    }
+
+    private sealed class PatternDraft
+    {
+        public string Product { get; set; } = "";
+        public string Publisher { get; set; } = "";
+        public string Version { get; set; } = "";
+    }
+}

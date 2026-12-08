@@ -109,6 +109,28 @@ public sealed class AdminApiClient(HttpClient http, IJSRuntime js)
     public Task<PolicyListResponse> GetPoliciesAsync(string query, CancellationToken cancellationToken = default) =>
         GetAsync<PolicyListResponse>($"/api/policies?{query}", cancellationToken);
 
+    public Task<EntitlementListResponse> GetEntitlementsAsync(string query, CancellationToken cancellationToken = default) =>
+        GetAsync<EntitlementListResponse>($"/api/entitlements?{query}", cancellationToken);
+
+    public Task<SoftwareEntitlementPreviewResponse> PreviewEntitlementAsync(
+        SoftwareEntitlementPreviewRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendJsonAsync<SoftwareEntitlementPreviewResponse>(HttpMethod.Post, "/api/entitlements/preview", request, cancellationToken);
+
+    public Task<SoftwareEntitlementEntry> CreateEntitlementAsync(
+        SoftwareEntitlementWriteRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendJsonAsync<SoftwareEntitlementEntry>(HttpMethod.Post, "/api/entitlements", request, cancellationToken);
+
+    public Task<SoftwareEntitlementEntry> UpdateEntitlementAsync(
+        long id,
+        SoftwareEntitlementWriteRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendJsonAsync<SoftwareEntitlementEntry>(HttpMethod.Put, $"/api/entitlements/{id}", request, cancellationToken);
+
+    public Task DeleteEntitlementAsync(long id, CancellationToken cancellationToken = default) =>
+        SendAsync(HttpMethod.Delete, $"/api/entitlements/{id}", body: null, cancellationToken);
+
     public Task<SoftwarePolicyPreviewResponse> PreviewPolicyAsync(
         SoftwarePolicyPreviewRequest request,
         CancellationToken cancellationToken = default) =>

@@ -44,6 +44,10 @@ public static class DependencyInjection
         services.AddSingleton<ISoftwareRemovalStore>(sp => sp.GetRequiredService<SqlServerSoftwareRemovalRepository>());
         services.AddSingleton<SqlServerWorkerUpdatePinRepository>();
         services.AddSingleton<IWorkerUpdatePinStore>(sp => sp.GetRequiredService<SqlServerWorkerUpdatePinRepository>());
+        services.AddSingleton<SqlServerDeviceCaRepository>();
+        services.AddSingleton<IDeviceCaStore>(sp => sp.GetRequiredService<SqlServerDeviceCaRepository>());
+        services.AddSingleton<SqlServerSoftwareEntitlementRepository>();
+        services.AddSingleton<ISoftwareEntitlementStore>(sp => sp.GetRequiredService<SqlServerSoftwareEntitlementRepository>());
 
         return services;
     }

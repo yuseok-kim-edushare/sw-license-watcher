@@ -1,6 +1,5 @@
 using Microsoft.Extensions.Options;
 using SwLicenseWatcher.Core;
-using SwLicenseWatcher.Crypto;
 using SwLicenseWatcher.Infrastructure;
 
 namespace SwLicenseWatcher.Api;
@@ -152,16 +151,10 @@ internal static class ApiServiceCollectionExtensions
         });
         services.AddSingleton<InventoryMemoryStore>();
         services.AddSwLicenseWatcherInfrastructure();
-        services.AddSingleton<IDeviceCertificateAuthority>(sp =>
-        {
-            var path = sp.GetRequiredService<IOptions<DeviceEnrollmentOptions>>().Value.CaKeyPath;
-            if (!Path.IsPathRooted(path))
-            {
-                path = Path.Combine(sp.GetRequiredService<IHostEnvironment>().ContentRootPath, path);
-            }
-
-            return new FileDeviceCertificateAuthority(path, sp.GetRequiredService<ILogger<FileDeviceCertificateAuthority>>());
-        });
+        services.AddSingleton<DurableDeviceCertificateAuthority>();
+        services.AddSingleton<IDeviceCertificateAuthority>(sp => sp.GetRequiredService<DurableDeviceCertificateAuthority>());
+        services.AddSingleton<DeviceCaReconcileService>();
+        services.AddHostedService(sp => sp.GetRequiredService<DeviceCaReconcileService>());
         services.AddSingleton<DeviceEnrollmentService>();
         services.AddSingleton<WorkerUpdatePinService>();
         services.AddSingleton<InstallerUpdatePinService>();

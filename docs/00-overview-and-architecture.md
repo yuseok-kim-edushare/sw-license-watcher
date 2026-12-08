@@ -86,11 +86,13 @@ Worker, Watchdog, API 단독 호스트(Windows Kestrel, Linux Kestrel), Setup �
 │  인증 미들웨어 (Bearer AgentToken / AdminToken / 선택 JWT)     │
 │  수집·조회·정책·위반·제거·사용자 메시지·업데이트 엔드포인트     │
 │  BackgroundService                                              │
-│    SchemaReconcile · StaleHeartbeat · NotificationDispatch      │
+│    SchemaReconcile · DeviceCaReconcile · StaleHeartbeat         │
+│    NotificationDispatch                                         │
 │    PackageSigning (Azure Artifact Signing, 기본 꺼짐)           │
 │  wwwroot/admin  (Blazor WASM, 무인증 정적 파일)                 │
 │                                                                 │
-│  파일: device-ca.mldsa87.json · update-packages/                │
+│  파일: device-ca.mldsa87.json (DB device_ca와 같은 키)          │
+│        update-packages/                                         │
 └────────────┬───────────────────────────────┬────────────────────┘
              │                               │ 선택
              ▼                               ▼

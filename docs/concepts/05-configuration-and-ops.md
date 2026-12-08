@@ -123,7 +123,7 @@ Kestrel 예시 바인딩은 `http://127.0.0.1:5080`입니다. 회사 예시는 `
 | DB 비밀번호 | `Storage:*:ConnectionString` |
 | SMTP 비밀번호 | `Notifications:Smtp:Password` |
 | GitHub 토큰 | `Updates:GitHub:Token` |
-| 서버 CA 개인키 | 콘텐츠 루트의 `device-ca.mldsa87.json` |
+| 서버 CA 개인키 | 콘텐츠 루트의 `device-ca.mldsa87.json`과 DB `device_ca` 행. 관리 API로 내려받지 않음 |
 | 기기 개인키 | PC의 `device-identity.bin` |
 | Authenticode PFX | GitHub Actions 시크릿 `SIGNING_CERTIFICATE_PFX_BASE64`, `SIGNING_CERTIFICATE_PASSWORD` |
 

@@ -94,6 +94,13 @@ public class SqlServerSchemaScriptBuilderTests
         Assert.Contains("CREATE INDEX [IX_pc_software_removal_pc_id] ON [inventory].[pc_software_removal]([pc_id]);", sql);
         Assert.Contains("CREATE INDEX [IX_pc_software_removal_status] ON [inventory].[pc_software_removal]([status]);", sql);
         Assert.Contains("IF OBJECT_ID(N'[inventory].[pc_software_removal]', N'U') IS NULL", sql);
+        Assert.Contains("CREATE TABLE [inventory].[device_ca]", sql);
+        Assert.Contains("CONSTRAINT [PK_device_ca] PRIMARY KEY ([ca_slot])", sql);
+        Assert.Contains("CREATE TABLE [inventory].[software_entitlement]", sql);
+        Assert.Contains("[quantity] INT NOT NULL", sql);
+        Assert.Contains("CREATE TABLE [inventory].[software_entitlement_pattern]", sql);
+        Assert.Contains("ON DELETE CASCADE", sql);
+        Assert.Contains("CREATE INDEX [IX_software_entitlement_pattern_entitlement_id] ON [inventory].[software_entitlement_pattern]([entitlement_id]);", sql);
         Assert.Contains("IF COL_LENGTH(N'[inventory].[pc_installed_sw]', N'product_key') IS NULL", sql);
         Assert.Contains("IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_pc_installed_sw_pc_id' AND object_id = OBJECT_ID(N'[inventory].[pc_installed_sw]'))", sql);
         Assert.Contains("IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_pc_installed_sw_classification' AND object_id = OBJECT_ID(N'[inventory].[pc_installed_sw]'))", sql);

@@ -13,6 +13,7 @@ internal static class ApiEndpoints
         app.MapInventoryQuery();
         app.MapPolicyQuery();
         app.MapPolicyCrudEndpoints();
+        app.MapEntitlementEndpoints();
         app.MapUninstallRequests();
         app.MapUserMessageEndpoints();
         app.MapSoftwareRemovalEndpoints();
