@@ -102,6 +102,47 @@ internal sealed class SignToolRequest
     public string? CertificatePath { get; init; }
 
     public string? CertificatePassword { get; init; }
+
+    public ArtifactSigningOptions? AzureCredential { get; init; }
+}
+
+internal static class ArtifactSigningCredentialEnvironment
+{
+    internal static readonly string[] Names =
+    [
+        "AZURE_TENANT_ID",
+        "AZURE_CLIENT_ID",
+        "AZURE_CLIENT_SECRET",
+        "AZURE_CLIENT_CERTIFICATE_PATH",
+        "AZURE_CLIENT_CERTIFICATE_PASSWORD"
+    ];
+
+    public static void Apply(IDictionary<string, string?> environment, ArtifactSigningOptions options)
+    {
+        if (!options.HasCredentialOverride)
+        {
+            return;
+        }
+
+        foreach (var name in Names)
+        {
+            environment.Remove(name);
+        }
+
+        Set(environment, "AZURE_TENANT_ID", options.TenantId);
+        Set(environment, "AZURE_CLIENT_ID", options.ClientId);
+        Set(environment, "AZURE_CLIENT_SECRET", options.ClientSecret);
+        Set(environment, "AZURE_CLIENT_CERTIFICATE_PATH", options.ClientCertificatePath);
+        Set(environment, "AZURE_CLIENT_CERTIFICATE_PASSWORD", options.ClientCertificatePassword);
+    }
+
+    private static void Set(IDictionary<string, string?> environment, string name, string? value)
+    {
+        if (!string.IsNullOrWhiteSpace(value))
+        {
+            environment[name] = value.Trim();
+        }
+    }
 }
 
 internal static class SignToolRunner
@@ -169,6 +210,10 @@ internal static class SignToolRunner
             start.ArgumentList.Add(request.DlibPath ?? string.Empty);
             start.ArgumentList.Add("/dmdf");
             start.ArgumentList.Add(request.MetadataPath ?? string.Empty);
+            if (request.AzureCredential is not null)
+            {
+                ArtifactSigningCredentialEnvironment.Apply(start.Environment, request.AzureCredential);
+            }
         }
 
         start.ArgumentList.Add(file);
@@ -297,6 +342,11 @@ internal sealed class ArtifactUpdatePackageSigner(
                 new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
                 cancellationToken);
             logger.LogInformation("Signing {Count} binaries with Azure Artifact Signing.", files.Count);
+            if (configured.HasCredentialOverride)
+            {
+                logger.LogInformation("Applying Signing:Artifact credentials to the signtool process for this site.");
+            }
+
             await SignToolRunner.SignAsync(
                 new SignToolRequest
                 {
@@ -305,7 +355,8 @@ internal sealed class ArtifactUpdatePackageSigner(
                     Timeout = configured.EffectiveTimeout,
                     TimestampUrl = configured.EffectiveTimestampUrl,
                     DlibPath = configured.DlibPath.Trim(),
-                    MetadataPath = metadataPath
+                    MetadataPath = metadataPath,
+                    AzureCredential = configured
                 },
                 cancellationToken);
             AuthenticodeTrust.RequireTrusted(files);

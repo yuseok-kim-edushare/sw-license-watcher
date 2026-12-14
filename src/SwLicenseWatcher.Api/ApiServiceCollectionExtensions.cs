@@ -88,6 +88,12 @@ internal static class ApiServiceCollectionExtensions
             .Validate(
                 options => !ArtifactSigningOptionsValidator.IsActive(options) || options.Timeout > TimeSpan.Zero,
                 "Signing:Artifact:Timeout must be positive when signing is enabled.")
+            .Validate(
+                options => ArtifactSigningOptionsValidator.HasValidCredentialOverride(options),
+                "Signing:Artifact site credentials require TenantId, ClientId, and ClientSecret or ClientCertificatePath.")
+            .Validate(
+                options => ArtifactSigningOptionsValidator.HasValidClientCertificate(options),
+                "Signing:Artifact:ClientCertificatePath must point to an existing file when certificate credentials are configured.")
             .ValidateOnStart();
         services.AddOptions<GitHubUpdateOptions>()
             .Bind(configuration.GetSection("Updates:GitHub"))
@@ -223,6 +229,32 @@ internal static class ArtifactSigningOptionsValidator
 
     public static bool HasValidTools(ArtifactSigningOptions options) =>
         !IsActive(options) || (File.Exists(options.SignToolPath) && File.Exists(options.DlibPath));
+
+    public static bool HasValidCredentialOverride(ArtifactSigningOptions options)
+    {
+        if (!IsActive(options) || !options.HasCredentialOverride)
+        {
+            return true;
+        }
+
+        var hasTenant = !string.IsNullOrWhiteSpace(options.TenantId);
+        var hasClient = !string.IsNullOrWhiteSpace(options.ClientId);
+        var hasSecret = !string.IsNullOrWhiteSpace(options.ClientSecret);
+        var hasCertificate = !string.IsNullOrWhiteSpace(options.ClientCertificatePath);
+        return hasTenant && hasClient && (hasSecret || hasCertificate);
+    }
+
+    public static bool HasValidClientCertificate(ArtifactSigningOptions options)
+    {
+        if (!IsActive(options) ||
+            !string.IsNullOrWhiteSpace(options.ClientSecret) ||
+            string.IsNullOrWhiteSpace(options.ClientCertificatePath))
+        {
+            return true;
+        }
+
+        return File.Exists(options.ClientCertificatePath);
+    }
 }
 
 internal sealed class ActiveStorageOptionsConfigurator(

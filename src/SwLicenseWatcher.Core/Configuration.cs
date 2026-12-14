@@ -230,7 +230,24 @@ public sealed class ArtifactSigningOptions
 
     public string DlibPath { get; set; } = string.Empty;
 
+    public string TenantId { get; set; } = string.Empty;
+
+    public string ClientId { get; set; } = string.Empty;
+
+    public string ClientSecret { get; set; } = string.Empty;
+
+    public string ClientCertificatePath { get; set; } = string.Empty;
+
+    public string ClientCertificatePassword { get; set; } = string.Empty;
+
     public TimeSpan Timeout { get; set; } = TimeSpan.FromMinutes(10);
+
+    public bool HasCredentialOverride =>
+        !string.IsNullOrWhiteSpace(TenantId) ||
+        !string.IsNullOrWhiteSpace(ClientId) ||
+        !string.IsNullOrWhiteSpace(ClientSecret) ||
+        !string.IsNullOrWhiteSpace(ClientCertificatePath) ||
+        !string.IsNullOrWhiteSpace(ClientCertificatePassword);
 
     public bool IsConfigured =>
         Enabled &&

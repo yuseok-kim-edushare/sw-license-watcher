@@ -171,6 +171,117 @@ public class ArtifactSigningOptionsValidatorTests
         Assert.False(ArtifactSigningOptionsValidator.HasValidEndpoint(options));
         Assert.False(ArtifactSigningOptionsValidator.HasValidTimestampUrl(options));
     }
+
+    [Fact]
+    public void Site_credentials_require_a_complete_secret_or_certificate()
+    {
+        var secretOnly = new SwLicenseWatcher.Core.ArtifactSigningOptions
+        {
+            SignClientPackages = true,
+            ClientSecret = "secret"
+        };
+        Assert.False(ArtifactSigningOptionsValidator.HasValidCredentialOverride(secretOnly));
+
+        var secret = new SwLicenseWatcher.Core.ArtifactSigningOptions
+        {
+            SignClientPackages = true,
+            TenantId = "tenant",
+            ClientId = "client",
+            ClientSecret = "secret"
+        };
+        Assert.True(ArtifactSigningOptionsValidator.HasValidCredentialOverride(secret));
+        Assert.True(ArtifactSigningOptionsValidator.HasValidClientCertificate(secret));
+
+        var missingCertificate = new SwLicenseWatcher.Core.ArtifactSigningOptions
+        {
+            SignClientPackages = true,
+            TenantId = "tenant",
+            ClientId = "client",
+            ClientCertificatePath = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".pfx")
+        };
+        Assert.True(ArtifactSigningOptionsValidator.HasValidCredentialOverride(missingCertificate));
+        Assert.False(ArtifactSigningOptionsValidator.HasValidClientCertificate(missingCertificate));
+
+        var certificate = Path.GetTempFileName();
+        try
+        {
+            var certificateOptions = new SwLicenseWatcher.Core.ArtifactSigningOptions
+            {
+                SignClientPackages = true,
+                TenantId = "tenant",
+                ClientId = "client",
+                ClientCertificatePath = certificate,
+                ClientCertificatePassword = "pw"
+            };
+            Assert.True(ArtifactSigningOptionsValidator.HasValidClientCertificate(certificateOptions));
+        }
+        finally
+        {
+            File.Delete(certificate);
+        }
+    }
+}
+
+public class ArtifactSigningCredentialEnvironmentTests
+{
+    [Fact]
+    public void Empty_site_credentials_leave_the_process_environment_in_place()
+    {
+        var start = new System.Diagnostics.ProcessStartInfo();
+        start.Environment["AZURE_CLIENT_SECRET"] = "inherited";
+
+        ArtifactSigningCredentialEnvironment.Apply(start.Environment, new SwLicenseWatcher.Core.ArtifactSigningOptions());
+
+        Assert.Equal("inherited", start.Environment["AZURE_CLIENT_SECRET"]);
+    }
+
+    [Fact]
+    public void Site_secret_replaces_inherited_azure_credential_variables()
+    {
+        var start = new System.Diagnostics.ProcessStartInfo();
+        start.Environment["AZURE_CLIENT_SECRET"] = "inherited-secret";
+        start.Environment["AZURE_CLIENT_CERTIFICATE_PATH"] = @"C:\other-site.pfx";
+        start.Environment["AZURE_CLIENT_CERTIFICATE_PASSWORD"] = "inherited-password";
+
+        ArtifactSigningCredentialEnvironment.Apply(
+            start.Environment,
+            new SwLicenseWatcher.Core.ArtifactSigningOptions
+            {
+                TenantId = " tenant ",
+                ClientId = "client",
+                ClientSecret = "site-secret"
+            });
+
+        Assert.Equal("tenant", start.Environment["AZURE_TENANT_ID"]);
+        Assert.Equal("client", start.Environment["AZURE_CLIENT_ID"]);
+        Assert.Equal("site-secret", start.Environment["AZURE_CLIENT_SECRET"]);
+        Assert.False(start.Environment.ContainsKey("AZURE_CLIENT_CERTIFICATE_PATH"));
+        Assert.False(start.Environment.ContainsKey("AZURE_CLIENT_CERTIFICATE_PASSWORD"));
+    }
+
+    [Fact]
+    public void Site_certificate_clears_an_inherited_client_secret()
+    {
+        var start = new System.Diagnostics.ProcessStartInfo();
+        start.Environment["AZURE_CLIENT_SECRET"] = "inherited-secret";
+        start.Environment["AZURE_TENANT_ID"] = "other-tenant";
+
+        ArtifactSigningCredentialEnvironment.Apply(
+            start.Environment,
+            new SwLicenseWatcher.Core.ArtifactSigningOptions
+            {
+                TenantId = "tenant",
+                ClientId = "client",
+                ClientCertificatePath = @"C:\Secrets\site.pfx",
+                ClientCertificatePassword = "pw"
+            });
+
+        Assert.False(start.Environment.ContainsKey("AZURE_CLIENT_SECRET"));
+        Assert.Equal("tenant", start.Environment["AZURE_TENANT_ID"]);
+        Assert.Equal("client", start.Environment["AZURE_CLIENT_ID"]);
+        Assert.Equal(@"C:\Secrets\site.pfx", start.Environment["AZURE_CLIENT_CERTIFICATE_PATH"]);
+        Assert.Equal("pw", start.Environment["AZURE_CLIENT_CERTIFICATE_PASSWORD"]);
+    }
 }
 
 public class ArtifactSigningMetadataTests
