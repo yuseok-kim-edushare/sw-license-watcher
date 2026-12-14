@@ -59,6 +59,10 @@ public class CompanySetupExporterTests
             File.Delete(Path.Combine(root, WorkerUpdatePackageNames.PackagerZipFileName("1.2.3")));
 
             using var second = await exporter.CreateAsync("1.2.3", SetupUrl, CancellationToken.None);
+            Assert.Contains(
+                $"{Path.DirectorySeparatorChar}.setup-download-",
+                second.FilePath,
+                StringComparison.OrdinalIgnoreCase);
             var settings = CompanySettingsStore.Load(PayloadLayout.GetCompanyJsonPath(
                 PayloadExtractor.ExtractZip(AttachedPayload.ReadZip(second.FilePath), Path.Combine(root, "payload"))));
             Assert.Equal("https://license.contoso.local", settings.ServerBaseUrl);

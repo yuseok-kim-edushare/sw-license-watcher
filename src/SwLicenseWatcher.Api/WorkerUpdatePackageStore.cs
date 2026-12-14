@@ -5,6 +5,8 @@ namespace SwLicenseWatcher.Api;
 
 internal sealed class WorkerUpdatePackageStore
 {
+    internal const string SetupDownloadDirectoryPrefix = ".setup-download-";
+
     private readonly string _root;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
@@ -53,6 +55,28 @@ internal sealed class WorkerUpdatePackageStore
         }
 
         return false;
+    }
+
+    public void DeleteAbandonedSetupDownloads()
+    {
+        if (!Directory.Exists(_root))
+        {
+            return;
+        }
+
+        foreach (var directory in Directory.EnumerateDirectories(_root, SetupDownloadDirectoryPrefix + "*"))
+        {
+            try
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+        }
     }
 
     public bool TryGetCompanySetupForAddress(string version, string serverBaseUrl, out string path)

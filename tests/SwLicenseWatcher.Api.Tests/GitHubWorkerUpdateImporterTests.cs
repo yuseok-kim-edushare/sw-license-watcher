@@ -36,6 +36,27 @@ public class WorkerUpdatePackageStoreTests : IDisposable
         Assert.False(store.TryGetPackagePath("missing", out _));
     }
 
+    [Fact]
+    public void DeleteAbandonedSetupDownloads_removes_link_directories_and_keeps_cached_packages()
+    {
+        Directory.CreateDirectory(_root);
+        var store = CreateStore();
+        var cached = Path.Combine(_root, "SwLicenseWatcher.Agent.Worker-1.2.3.zip");
+        File.WriteAllBytes(cached, [1, 2, 3]);
+        var leftover = Path.Combine(_root, WorkerUpdatePackageStore.SetupDownloadDirectoryPrefix + "abc");
+        Directory.CreateDirectory(leftover);
+        File.WriteAllBytes(Path.Combine(leftover, "SwLicenseWatcher-Setup.exe"), [9]);
+        var keep = Path.Combine(_root, "keep-me");
+        Directory.CreateDirectory(keep);
+        File.WriteAllBytes(Path.Combine(keep, "note.txt"), [4]);
+
+        store.DeleteAbandonedSetupDownloads();
+
+        Assert.False(Directory.Exists(leftover));
+        Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(cached));
+        Assert.Equal(new byte[] { 4 }, File.ReadAllBytes(Path.Combine(keep, "note.txt")));
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_root))

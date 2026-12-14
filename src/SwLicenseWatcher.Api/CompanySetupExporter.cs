@@ -100,7 +100,7 @@ internal sealed class CompanySetupExporter(
 
         if (packages.TryGetCompanySetupForAddress(version, address, out var cached))
         {
-            return CopyForDownload(cached);
+            return await LinkCachedSetupAsync(cached, cancellationToken);
         }
 
         if (!packages.TryGetPackagerPackagePath(version, out var zipPath))
@@ -210,12 +210,66 @@ internal sealed class CompanySetupExporter(
             cancellationToken);
     }
 
-    private static CompanySetupFile CopyForDownload(string cachedPath)
+    private static async Task<CompanySetupFile> LinkCachedSetupAsync(
+        string cachedPath,
+        CancellationToken cancellationToken)
     {
-        var work = Directory.CreateTempSubdirectory("swlw-company-setup-");
-        var output = Path.Combine(work.FullName, PayloadLayout.LauncherFileName);
-        File.Copy(cachedPath, output, overwrite: true);
-        return new CompanySetupFile(work.FullName, output, PayloadLayout.LauncherFileName);
+        var parent = Path.GetDirectoryName(cachedPath);
+        if (!string.IsNullOrEmpty(parent))
+        {
+            string? work = null;
+            try
+            {
+                work = Directory.CreateDirectory(
+                    Path.Combine(parent, WorkerUpdatePackageStore.SetupDownloadDirectoryPrefix + Guid.NewGuid().ToString("N"))).FullName;
+                var output = Path.Combine(work, PayloadLayout.LauncherFileName);
+                if (FileHardLink.TryCreate(cachedPath, output))
+                {
+                    return new CompanySetupFile(work, output, PayloadLayout.LauncherFileName);
+                }
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+
+            if (work is not null)
+            {
+                TryDeleteDirectory(work);
+            }
+        }
+
+        var temp = Directory.CreateTempSubdirectory("swlw-company-setup-");
+        try
+        {
+            var copy = Path.Combine(temp.FullName, PayloadLayout.LauncherFileName);
+            await using (var input = new FileStream(
+                cachedPath,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read,
+                bufferSize: 1024 * 1024,
+                FileOptions.Asynchronous | FileOptions.SequentialScan))
+            await using (var output = new FileStream(
+                copy,
+                FileMode.CreateNew,
+                FileAccess.Write,
+                FileShare.None,
+                bufferSize: 1024 * 1024,
+                FileOptions.Asynchronous | FileOptions.SequentialScan))
+            {
+                await input.CopyToAsync(output, cancellationToken);
+            }
+
+            return new CompanySetupFile(temp.FullName, copy, PayloadLayout.LauncherFileName);
+        }
+        catch
+        {
+            TryDeleteDirectory(temp.FullName);
+            throw;
+        }
     }
 
     private static async Task<string> HashAsync(string path, CancellationToken cancellationToken)

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -7,7 +8,7 @@ using SwLicenseWatcher.Core;
 
 namespace SwLicenseWatcher.Admin.Services;
 
-public sealed class AdminApiClient(HttpClient http, IJSRuntime js)
+public sealed class AdminApiClient(HttpClient http, IJSRuntime js, TokenStore tokens)
 {
     internal static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -274,11 +275,53 @@ public sealed class AdminApiClient(HttpClient http, IJSRuntime js)
 
     public async Task DownloadFileAsync(string path, string fileName, CancellationToken cancellationToken = default)
     {
-        using var response = await SendCoreAsync(HttpMethod.Get, path, body: null, cancellationToken);
-        await EnsureSuccessAsync(response);
-        var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken);
-        var contentType = response.Content.Headers.ContentType?.ToString() ?? "application/octet-stream";
-        await js.InvokeVoidAsync("swlwDownload", cancellationToken, fileName, contentType, bytes);
+        // Browser fetch, not HttpClient. The client timeout is 100 seconds, and buffering a
+        // 100 MB+ body in the WebAssembly heap drops the file when that timer fires.
+        var uri = CreateRequestUri(http.BaseAddress, path);
+        string? result;
+        try
+        {
+            result = await js.InvokeAsync<string>(
+                "swlwDownloadFromUrl",
+                cancellationToken,
+                uri.ToString(),
+                fileName,
+                tokens.Token ?? "");
+        }
+        catch (JSException)
+        {
+            throw new AdminApiException(DescribeFailure(0, null), 0);
+        }
+
+        if (string.Equals(result, "ok", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var (status, body) = SplitDownloadFailure(result);
+        if (status == (int)HttpStatusCode.Unauthorized)
+        {
+            await tokens.ClearAsync();
+        }
+
+        throw new AdminApiException(DescribeFailure(status, body), status);
+    }
+
+    internal static (int Status, string Body) SplitDownloadFailure(string? result)
+    {
+        if (string.IsNullOrEmpty(result))
+        {
+            return (0, "");
+        }
+
+        var split = result.IndexOf('\n');
+        if (split < 0 ||
+            !int.TryParse(result[..split], NumberStyles.None, CultureInfo.InvariantCulture, out var status))
+        {
+            return (0, result);
+        }
+
+        return (status, result[(split + 1)..]);
     }
 
     internal static Uri CreateRequestUri(Uri? baseAddress, string path)
@@ -344,20 +387,37 @@ public sealed class AdminApiClient(HttpClient http, IJSRuntime js)
 
     private static async Task<string> ReadErrorAsync(HttpResponseMessage response)
     {
-        if (response.StatusCode is HttpStatusCode.InternalServerError or HttpStatusCode.ServiceUnavailable)
+        if (response.StatusCode is HttpStatusCode.InternalServerError
+            or HttpStatusCode.ServiceUnavailable
+            or HttpStatusCode.Unauthorized)
+        {
+            return DescribeFailure((int)response.StatusCode, null);
+        }
+
+        return DescribeFailure((int)response.StatusCode, (await response.Content.ReadAsStringAsync()).Trim());
+    }
+
+    internal static string DescribeFailure(int statusCode, string? body)
+    {
+        if (statusCode is (int)HttpStatusCode.InternalServerError or (int)HttpStatusCode.ServiceUnavailable)
         {
             return "데이터베이스에 연결할 수 없습니다";
         }
 
-        if (response.StatusCode == HttpStatusCode.Unauthorized)
+        if (statusCode == (int)HttpStatusCode.Unauthorized)
         {
             return "인증에 실패했습니다. 관리자 토큰 또는 JWT를 다시 입력하세요.";
         }
 
-        var text = (await response.Content.ReadAsStringAsync()).Trim();
+        if (statusCode == 0)
+        {
+            return "파일을 받는 동안 연결이 끊겼습니다. 다시 받아 주세요.";
+        }
+
+        var text = (body ?? string.Empty).Trim();
         if (string.IsNullOrEmpty(text))
         {
-            return $"요청에 실패했습니다 ({(int)response.StatusCode})";
+            return $"요청에 실패했습니다 ({statusCode})";
         }
 
         if (text.StartsWith("<!DOCTYPE", StringComparison.OrdinalIgnoreCase) ||

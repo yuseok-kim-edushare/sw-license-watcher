@@ -119,6 +119,9 @@ jobs:
           echo "SWLW_SQLSERVER_CONNECTION=$connection" >> $env:GITHUB_ENV
           Write-Host 'LocalDB is ready for integration tests.'
 
+      - name: Test admin download script
+        run: node --test tests/SwLicenseWatcher.Admin.Tests/download.test.js
+
       - name: Test
         run: dotnet test SwLicenseWatcher.slnx -c Release --no-restore
 

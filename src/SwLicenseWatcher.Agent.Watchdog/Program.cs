@@ -31,7 +31,13 @@ builder.Services.AddHttpClient<UpdateManifestClient>((sp, client) =>
     var options = sp.GetRequiredService<IOptions<WatchdogOptions>>().Value;
     client.BaseAddress = new Uri(options.ServerBaseUrl);
 });
-builder.Services.AddHttpClient<IPackageDownloader, PackageDownloader>();
+builder.Services.AddHttpClient<IPackageDownloader, PackageDownloader>(client =>
+{
+    // HttpClient.Timeout defaults to 100 seconds and aborts a Worker package after that,
+    // even while bytes are still arriving. PackageDownloader cancels a read that goes
+    // quiet so a stalled connection still returns to the update loop.
+    client.Timeout = Timeout.InfiniteTimeSpan;
+});
 builder.Services.AddSingleton<IUpdatePackageVerifier, UpdatePackageVerifier>();
 builder.Services.AddSingleton<ISafeZipExtractor, SafeZipExtractor>();
 builder.Services.AddSingleton<WorkerUpdateFileSystem>();

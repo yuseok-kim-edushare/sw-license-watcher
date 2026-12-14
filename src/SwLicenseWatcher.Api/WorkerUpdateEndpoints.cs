@@ -31,6 +31,7 @@ internal static class WorkerUpdateEndpoints
         });
         endpoints.MapGet(AgentPaths.WorkerPackage + "/{version}", (
             string version,
+            HttpContext http,
             WorkerUpdatePackageStore packages) =>
         {
             if (!packages.TryGetPackagePath(version, out var path))
@@ -38,11 +39,7 @@ internal static class WorkerUpdateEndpoints
                 return Results.NotFound();
             }
 
-            return Results.File(
-                path,
-                contentType: "application/zip",
-                fileDownloadName: Path.GetFileName(path),
-                enableRangeProcessing: true);
+            return DownloadResponses.Physical(http, path, "application/zip");
         });
         endpoints.MapGet(AgentPaths.WorkerGitHub, async (
             GitHubWorkerUpdateImporter importer,

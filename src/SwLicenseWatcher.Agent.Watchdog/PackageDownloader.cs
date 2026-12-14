@@ -13,7 +13,11 @@ public sealed class PackageDownloader(
     HttpClient httpClient,
     IOptions<WatchdogOptions> options) : IPackageDownloader
 {
+    internal const string StalledMessage = "The update package download stalled.";
+
     private readonly WatchdogOptions _options = options.Value;
+
+    internal TimeSpan IdleTimeout { get; set; } = TimeSpan.FromSeconds(60);
 
     public async Task DownloadAsync(Uri uri, string path, CancellationToken cancellationToken)
     {
@@ -23,7 +27,9 @@ public sealed class PackageDownloader(
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _options.ApiToken);
         }
 
-        using var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        using var response = await WithIdleAsync(
+            token => httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token),
+            cancellationToken);
         response.EnsureSuccessStatusCode();
         if (response.Content.Headers.ContentLength > _options.MaxPackageBytes)
         {
@@ -35,7 +41,7 @@ public sealed class PackageDownloader(
         var buffer = new byte[81920];
         long total = 0;
         int read;
-        while ((read = await source.ReadAsync(buffer, cancellationToken)) > 0)
+        while ((read = await WithIdleAsync(token => source.ReadAsync(buffer, token).AsTask(), cancellationToken)) > 0)
         {
             total += read;
             if (total > _options.MaxPackageBytes)
@@ -44,6 +50,20 @@ public sealed class PackageDownloader(
             }
 
             await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+        }
+    }
+
+    private async Task<T> WithIdleAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken cancellationToken)
+    {
+        using var idle = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        idle.CancelAfter(IdleTimeout);
+        try
+        {
+            return await action(idle.Token);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new IOException(StalledMessage);
         }
     }
 

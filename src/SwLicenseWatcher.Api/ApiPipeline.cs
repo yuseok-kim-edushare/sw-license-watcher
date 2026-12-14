@@ -19,6 +19,7 @@ internal static class ApiPipeline
 
     internal static async Task InitializeApiAsync(this WebApplication app)
     {
+        app.Services.GetRequiredService<WorkerUpdatePackageStore>().DeleteAbandonedSetupDownloads();
         await app.Services.GetRequiredService<RelationalSchemaApplicator>()
             .ApplyIfEnabledAsync(CancellationToken.None);
         await app.Services.GetRequiredService<DeletedPcRowCleanup>()

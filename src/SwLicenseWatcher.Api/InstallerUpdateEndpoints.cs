@@ -54,6 +54,7 @@ internal static class InstallerUpdateEndpoints
         });
         endpoints.MapGet(AgentPaths.InstallerPackage + "/{version}", (
             string version,
+            HttpContext http,
             WorkerUpdatePackageStore packages) =>
         {
             if (!packages.TryGetPackagerPackagePath(version, out var path))
@@ -64,11 +65,7 @@ internal static class InstallerUpdateEndpoints
                     statusCode: StatusCodes.Status404NotFound);
             }
 
-            return Results.File(
-                path,
-                contentType: "application/zip",
-                fileDownloadName: Path.GetFileName(path),
-                enableRangeProcessing: true);
+            return DownloadResponses.Physical(http, path, "application/zip");
         });
         endpoints.MapGet(AgentPaths.InstallerCompanyBaseUrl, (CompanySetupAddressStore addresses) =>
             Results.Ok(new CompanySetupAddress(addresses.Read())));
@@ -102,26 +99,7 @@ internal static class InstallerUpdateEndpoints
                     normalized,
                     WorkerUpdatePackageUrls.ForInstallerSetupRequest(http.Request, normalized),
                     cancellationToken);
-                var file = built;
-                return Results.Stream(
-                    async body =>
-                    {
-                        try
-                        {
-                            await using var input = new FileStream(
-                                file.FilePath,
-                                FileMode.Open,
-                                FileAccess.Read,
-                                FileShare.Read);
-                            await input.CopyToAsync(body);
-                        }
-                        finally
-                        {
-                            file.Dispose();
-                        }
-                    },
-                    contentType: "application/octet-stream",
-                    fileDownloadName: file.DownloadName);
+                return DownloadResponses.ServeOwned(http, built, "application/octet-stream");
             }
             catch (Exception ex)
             {

@@ -1,6 +1,5 @@
 using System.Text;
 using System.Text.Json;
-using Microsoft.AspNetCore.Http.Features;
 using SwLicenseWatcher.Application;
 using SwLicenseWatcher.Core;
 
@@ -120,7 +119,8 @@ internal static class UserMessageEndpoints
             http.Response.Headers.ContentType = "text/event-stream";
             http.Response.Headers.CacheControl = "no-cache, no-store";
             http.Response.Headers.Pragma = "no-cache";
-            http.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
+            // Heartbeats are 20 seconds apart, below Kestrel's default 240 byte/s floor.
+            ResponsePacing.AllowQuietGaps(http);
             await http.Response.StartAsync(cancellationToken);
 
             var pending = await store.ListPendingAsync(
