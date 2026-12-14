@@ -27,7 +27,12 @@ function harness(steps) {
     window: {
       setTimeout(fn, ms, ...args) {
         const timer = setTimeout(fn, ms, ...args);
-        timer.unref?.();
+        // The blob URL is revoked after five minutes. Leave that timer unref'd so the
+        // process can exit, but keep retry delays referenced. Node's test runner cancels
+        // a test whose promise is waiting on an unref'd timer.
+        if (ms >= 1000) {
+          timer.unref?.();
+        }
         return timer;
       },
       addEventListener() {},
