@@ -299,3 +299,44 @@ public class ArtifactSigningMetadataTests
         Assert.Contains("\"CertificateProfileName\":\"contoso-profile\"", json, StringComparison.Ordinal);
     }
 }
+
+public class SignToolRunnerDiagnosticsTests
+{
+    [Fact]
+    public void Debug_output_option_adds_debug_switch_before_fd()
+    {
+        var start = SignToolRunner.CreateProcessStartInfo(
+            new SignToolRequest
+            {
+                SignToolPath = @"C:\Tools\signtool.exe",
+                Files = [@"C:\Work\app.exe"],
+                DlibPath = @"C:\Tools\Azure.CodeSigning.Dlib.dll",
+                MetadataPath = @"C:\Temp\meta.json",
+                EnableDebugOutput = true
+            },
+            @"C:\Work\app.exe");
+
+        Assert.Equal("sign", start.ArgumentList[0]);
+        Assert.Equal("/debug", start.ArgumentList[1]);
+        Assert.Contains("/dlib", start.ArgumentList);
+    }
+
+    [Fact]
+    public void Failure_diagnostics_preserve_both_stderr_and_stdout()
+    {
+        var diagnostics = SignToolRunner.FormatDiagnostics(
+            "Dlib detail line 1\nDlib detail line 2",
+            "SignTool Error: An unexpected internal error has occurred.",
+            maxLength: 8192);
+        var summary = SignToolRunner.FormatSummary(
+            "Dlib detail line 1\nDlib detail line 2",
+            "SignTool Error: An unexpected internal error has occurred.",
+            maxLength: 1500);
+
+        Assert.Contains("[stderr]", diagnostics, StringComparison.Ordinal);
+        Assert.Contains("[stdout]", diagnostics, StringComparison.Ordinal);
+        Assert.Contains("Dlib detail line 2", diagnostics, StringComparison.Ordinal);
+        Assert.Contains("SignTool Error: An unexpected internal error has occurred.", summary, StringComparison.Ordinal);
+        Assert.Contains("stdout: Dlib detail line 1 Dlib detail line 2", summary, StringComparison.Ordinal);
+    }
+}

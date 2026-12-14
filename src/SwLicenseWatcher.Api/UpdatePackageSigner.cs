@@ -104,6 +104,10 @@ internal sealed class SignToolRequest
     public string? CertificatePassword { get; init; }
 
     public ArtifactSigningOptions? AzureCredential { get; init; }
+
+    public bool EnableDebugOutput { get; init; }
+
+    public ILogger? Logger { get; init; }
 }
 
 internal static class ArtifactSigningCredentialEnvironment
@@ -178,6 +182,76 @@ internal static class SignToolRunner
         TimeSpan remaining,
         CancellationToken cancellationToken)
     {
+        var start = CreateProcessStartInfo(request, file);
+        using var process = Process.Start(start) ??
+            throw new UpdatePackageSignException("signtool could not be started.");
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(remaining);
+        var outputTask = process.StandardOutput.ReadToEndAsync(timeout.Token);
+        var errorTask = process.StandardError.ReadToEndAsync(timeout.Token);
+        string output;
+        string error;
+        try
+        {
+            await process.WaitForExitAsync(timeout.Token);
+            output = await outputTask;
+            error = await errorTask;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            TryKill(process);
+            var partial = FormatDiagnostics(
+                TryReadCompleted(outputTask),
+                TryReadCompleted(errorTask),
+                maxLength: 8192);
+            if (!string.IsNullOrWhiteSpace(partial))
+            {
+                request.Logger?.LogWarning(
+                    "signtool timed out for {File}. Diagnostics:{NewLine}{Diagnostics}",
+                    Path.GetFileName(file),
+                    Environment.NewLine,
+                    partial);
+            }
+
+            throw new UpdatePackageSignException($"signtool timed out while signing {Path.GetFileName(file)}.");
+        }
+
+        if (process.ExitCode == 0)
+        {
+            var successDiagnostics = FormatDiagnostics(output, error, maxLength: 8192);
+            if (!string.IsNullOrWhiteSpace(successDiagnostics))
+            {
+                request.Logger?.LogDebug(
+                    "signtool output for {File} (exit {ExitCode}):{NewLine}{Diagnostics}",
+                    Path.GetFileName(file),
+                    process.ExitCode,
+                    Environment.NewLine,
+                    successDiagnostics);
+            }
+
+            return;
+        }
+
+        var fullDiagnostics = FormatDiagnostics(output, error, maxLength: 8192);
+        if (!string.IsNullOrWhiteSpace(fullDiagnostics))
+        {
+            request.Logger?.LogWarning(
+                "signtool failed for {File} (exit {ExitCode}). Output:{NewLine}{Diagnostics}",
+                Path.GetFileName(file),
+                process.ExitCode,
+                Environment.NewLine,
+                fullDiagnostics);
+        }
+
+        var detail = FormatSummary(output, error, maxLength: 1500);
+        throw new UpdatePackageSignException(
+            string.IsNullOrWhiteSpace(detail)
+                ? $"signtool failed for {Path.GetFileName(file)} with exit code {process.ExitCode}."
+                : $"signtool failed for {Path.GetFileName(file)}: {detail}");
+    }
+
+    internal static ProcessStartInfo CreateProcessStartInfo(SignToolRequest request, string file)
+    {
         var start = new ProcessStartInfo
         {
             FileName = request.SignToolPath,
@@ -187,6 +261,11 @@ internal static class SignToolRunner
             CreateNoWindow = true
         };
         start.ArgumentList.Add("sign");
+        if (request.EnableDebugOutput)
+        {
+            start.ArgumentList.Add("/debug");
+        }
+
         start.ArgumentList.Add("/fd");
         start.ArgumentList.Add("SHA256");
         if (!string.IsNullOrWhiteSpace(request.TimestampUrl))
@@ -217,43 +296,73 @@ internal static class SignToolRunner
         }
 
         start.ArgumentList.Add(file);
-        using var process = Process.Start(start) ??
-            throw new UpdatePackageSignException("signtool could not be started.");
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(remaining);
-        var outputTask = process.StandardOutput.ReadToEndAsync(timeout.Token);
-        var errorTask = process.StandardError.ReadToEndAsync(timeout.Token);
-        string output;
-        string error;
-        try
-        {
-            await process.WaitForExitAsync(timeout.Token);
-            output = await outputTask;
-            error = await errorTask;
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            TryKill(process);
-            throw new UpdatePackageSignException($"signtool timed out while signing {Path.GetFileName(file)}.");
-        }
-
-        if (process.ExitCode == 0)
-        {
-            return;
-        }
-
-        var detail = string.IsNullOrWhiteSpace(error) ? output : error;
-        detail = detail.Replace("\r", " ", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal).Trim();
-        if (detail.Length > 400)
-        {
-            detail = detail[..400];
-        }
-
-        throw new UpdatePackageSignException(
-            string.IsNullOrWhiteSpace(detail)
-                ? $"signtool failed for {Path.GetFileName(file)} with exit code {process.ExitCode}."
-                : $"signtool failed for {Path.GetFileName(file)}: {detail}");
+        return start;
     }
+
+    internal static string FormatDiagnostics(string? output, string? error, int maxLength)
+    {
+        var trimmedOut = output?.Trim() ?? string.Empty;
+        var trimmedErr = error?.Trim() ?? string.Empty;
+        string combined;
+        if (trimmedErr.Length == 0)
+        {
+            combined = trimmedOut;
+        }
+        else if (trimmedOut.Length == 0)
+        {
+            combined = trimmedErr;
+        }
+        else
+        {
+            combined = $"[stderr]{Environment.NewLine}{trimmedErr}{Environment.NewLine}[stdout]{Environment.NewLine}{trimmedOut}";
+        }
+
+        if (combined.Length > maxLength)
+        {
+            combined = combined[..maxLength] + "... (truncated)";
+        }
+
+        return combined;
+    }
+
+    internal static string FormatSummary(string? output, string? error, int maxLength)
+    {
+        var trimmedOut = CollapseLines(output);
+        var trimmedErr = CollapseLines(error);
+        string combined;
+        if (trimmedErr.Length == 0)
+        {
+            combined = trimmedOut;
+        }
+        else if (trimmedOut.Length == 0)
+        {
+            combined = trimmedErr;
+        }
+        else
+        {
+            combined = $"{trimmedErr} | stdout: {trimmedOut}";
+        }
+
+        if (combined.Length > maxLength)
+        {
+            combined = combined[..maxLength];
+        }
+
+        return combined;
+    }
+
+    private static string CollapseLines(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return string.Empty;
+        }
+
+        return text.Replace("\r", " ", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal).Trim();
+    }
+
+    private static string? TryReadCompleted(Task<string> task) =>
+        task.IsCompletedSuccessfully ? task.Result : null;
 
     private static void TryKill(Process process)
     {
@@ -356,7 +465,9 @@ internal sealed class ArtifactUpdatePackageSigner(
                     TimestampUrl = configured.EffectiveTimestampUrl,
                     DlibPath = configured.DlibPath.Trim(),
                     MetadataPath = metadataPath,
-                    AzureCredential = configured
+                    AzureCredential = configured,
+                    EnableDebugOutput = true,
+                    Logger = logger
                 },
                 cancellationToken);
             AuthenticodeTrust.RequireTrusted(files);

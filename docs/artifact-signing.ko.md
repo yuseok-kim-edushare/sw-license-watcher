@@ -21,8 +21,8 @@ Linux API 호스트는 이 서명을 수행하지 못합니다. 에이전트 패
 API는 Native AOT라 서명 SDK를 프로세스 안에 넣지 않습니다. 아래를 서버에 두고 경로를 설정합니다.
 
 - x64 `signtool.exe` (Windows SDK)
-- x64 `Azure.CodeSigning.Dlib.dll` (Artifact Signing 클라이언트)
-- dlib이 요구하는 .NET 8 런타임. API 자체에는 런타임이 없어도 서명 도구에는 필요합니다.
+- x64 `Azure.CodeSigning.Dlib.dll` 및 같은 폴더의 의존 파일 일체(Artifact Signing 클라이언트)
+- x64 .NET 8 이상 런타임. Dlib의 대상 프레임워크는 `net8.0`이지만 .NET 8은 지원 종료(EOS)되었고 최신 패키지의 `Azure.CodeSigning.Dlib.runtimeconfig.json`에는 `"rollForward": "Major"`가 기본 포함되어 있어 .NET 11 등 상위 런타임에서 동작합니다. IIS API 호스트에 x64 .NET 11 호스팅 번들이 이미 설치되어 있으면 별도 .NET 8 설치 없이 동작할 수 있으며, `runtimeconfig.json`에 `rollForward`가 빠져 있다면 `"rollForward": "Major"`를 추가합니다. API 자체(Native AOT)에는 런타임이 없어도 서명 도구에는 필요합니다.
 
 ## appsettings
 
@@ -63,10 +63,10 @@ API는 Native AOT라 서명 SDK를 프로세스 안에 넣지 않습니다. 아�
 실행 형태는 다음과 같습니다.
 
 ```text
-signtool sign /fd SHA256 /tr http://timestamp.acs.microsoft.com /td SHA256 /dlib <DlibPath> /dmdf <metadata.json> <file>
+signtool sign /debug /fd SHA256 /tr http://timestamp.acs.microsoft.com /td SHA256 /dlib <DlibPath> /dmdf <metadata.json> <file>
 ```
 
-패키지의 EXE/DLL마다 호출합니다. 끝난 뒤 WinVerifyTrust로 각 파일이 신뢰되는지 확인합니다. 이미 다른 인증서로 서명된 파일이 와도 이 서명이 그 파일의 서명이 됩니다. 에이전트는 그 뒤 매니페스트 해시와 Authenticode를 확인하고 적용합니다. API 도우미는 `Signed=true`일 때 `Get-AuthenticodeSignature`가 `Valid`인 파일만 교체합니다.
+API는 `/debug`를 붙여 실행하고, 실패 시 `signtool`의 `stdout`과 `stderr`를 함께 API 로그(`Warning`)와 오류 메시지에 남깁니다. 패키지의 EXE/DLL마다 호출합니다. 끝난 뒤 WinVerifyTrust로 각 파일이 신뢰되는지 확인합니다. 이미 다른 인증서로 서명된 파일이 와도 이 서명이 그 파일의 서명이 됩니다. 에이전트는 그 뒤 매니페스트 해시와 Authenticode를 확인하고 적용합니다. API 도우미는 `Signed=true`일 때 `Get-AuthenticodeSignature`가 `Valid`인 파일만 교체합니다.
 
 GitHub에서 Worker ZIP과 설치 관리자 ZIP을 한 번에 가져온 뒤 클라이언트 서명이 켜져 있으면, 그 파일들은 서명 작업 하나에서 하나씩 서명됩니다. 순서는 두 ZIP의 `SwLicenseWatcher.Agent.Worker.exe`, 두 ZIP의 `SwLicenseWatcher.Agent.Watchdog.exe`, 두 ZIP의 `SwLicenseWatcher.Agent.Toast.exe`, 두 ZIP의 `SwLicenseWatcher.Agent.SoftwareRemoval.exe`, 두 ZIP에 남은 다른 EXE/DLL, 마지막에 `SwLicenseWatcher-Setup.exe`, `setup-ui/SwLicenseWatcher.Setup.exe`, `Packager.exe`입니다. 기대하는 실행 파일이 없거나 한 ZIP 안에 같은 이름이 둘이면 서명하지 않고 두 핀을 바꾸지 않습니다. 서버 패키지는 이 순서를 쓰지 않고, 그 ZIP 안의 EXE/DLL을 차례로 서명합니다.
 
@@ -92,7 +92,7 @@ GitHub에서 Worker ZIP과 설치 관리자 ZIP을 한 번에 가져온 뒤 클�
 서명 기능을 켜기 전 Windows 서버의 API 서비스 계정으로 다음을 확인합니다.
 
 - x64 `signtool.exe` 경로가 존재하고 실행 가능
-- x64 `Azure.CodeSigning.Dlib.dll` 경로가 존재하고 Dlib 요구 .NET 8 런타임이 설치됨
+- x64 `Azure.CodeSigning.Dlib.dll` 및 같은 폴더의 의존 파일이 존재하고, x64 .NET 8 이상 런타임이 설치되어 있으며 `Azure.CodeSigning.Dlib.runtimeconfig.json`에 `"rollForward": "Major"`가 적용됨
 - API 서비스 계정에서 Azure에 인증 가능하고 서명 역할이 유효함
 - endpoint가 회사 Artifact Signing 계정의 지역과 일치함
 - 프로필이 회사 소유이며 Windows Authenticode용으로 승인됨

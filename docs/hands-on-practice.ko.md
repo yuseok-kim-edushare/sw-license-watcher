@@ -96,7 +96,7 @@ New-WebBinding -Name "SwLicenseWatcher" -Protocol https -Port 443 -IPAddress "*"
 
 `web.config`는 산출물에 이미 있습니다 (`processPath="dotnet"`, `arguments=".\SwLicenseWatcher.Api.dll"`, `hostingModel="InProcess"`). AOT exe 폴더를 가리키면 `500.30` / `500.31`이 납니다.
 
-로그가 필요하면 `stdoutLogEnabled="true"`로 바꾸고 사이트 폴더에 `logs`를 만듭니다.
+`web.config`는 이미 `stdoutLogEnabled="true"`(`stdoutLogFile=".\logs\stdout"`)로 설정되어 있으므로 사이트 폴더에 `logs`를 만들어 두면 stdout 로그가 남습니다.
 
 ## 3. API `appsettings.json`
 
