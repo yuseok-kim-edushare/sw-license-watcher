@@ -138,11 +138,12 @@ public class AdminMappingTests
         var missingPackager = new GitHubWorkerReleaseSummary("1.2.4", null, true, true, false, false);
         var missingWorker = new GitHubWorkerReleaseSummary("1.2.5", null, false, true, false, true);
 
-        Assert.True(SwLicenseWatcher.Admin.Components.UpdatesTab.CanImportRelease(false, "", [ready]));
-        Assert.True(SwLicenseWatcher.Admin.Components.UpdatesTab.CanImportRelease(false, "1.2.3", [ready, missingPackager, missingWorker]));
-        Assert.False(SwLicenseWatcher.Admin.Components.UpdatesTab.CanImportRelease(false, "1.2.4", [ready, missingPackager, missingWorker]));
-        Assert.False(SwLicenseWatcher.Admin.Components.UpdatesTab.CanImportRelease(false, "1.2.5", [ready, missingPackager, missingWorker]));
-        Assert.False(SwLicenseWatcher.Admin.Components.UpdatesTab.CanImportRelease(true, "", [ready]));
+        Assert.True(SwLicenseWatcher.Admin.Components.UpdatesTab.CanImportRelease(false, "", [ready], true));
+        Assert.True(SwLicenseWatcher.Admin.Components.UpdatesTab.CanImportRelease(false, "1.2.3", [ready, missingPackager, missingWorker], true));
+        Assert.False(SwLicenseWatcher.Admin.Components.UpdatesTab.CanImportRelease(false, "1.2.4", [ready, missingPackager, missingWorker], true));
+        Assert.False(SwLicenseWatcher.Admin.Components.UpdatesTab.CanImportRelease(false, "1.2.5", [ready, missingPackager, missingWorker], true));
+        Assert.False(SwLicenseWatcher.Admin.Components.UpdatesTab.CanImportRelease(true, "", [ready], true));
+        Assert.False(SwLicenseWatcher.Admin.Components.UpdatesTab.CanImportRelease(false, "", [ready], false));
     }
 
     [Fact]

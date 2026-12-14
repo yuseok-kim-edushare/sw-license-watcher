@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text;
+
 namespace SwLicenseWatcher.Core;
 
 public static class WorkerUpdatePackageNames
@@ -9,6 +12,15 @@ public static class WorkerUpdatePackageNames
 
     public static string PackagerZipFileName(string version) =>
         $"SwLicenseWatcher.Packager-{NormalizeVersion(version)}.zip";
+
+    public static string CompanySetupExeFileName(string version, string serverBaseUrl) =>
+        $"SwLicenseWatcher-Setup-{NormalizeVersion(version)}-{CompanySetupAddressKey(serverBaseUrl)}.exe";
+
+    public static string CompanySetupFilePrefix(string version) =>
+        $"SwLicenseWatcher-Setup-{NormalizeVersion(version)}-";
+
+    public static string CompanySetupAddressKey(string serverBaseUrl) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(serverBaseUrl.Trim()))).ToLowerInvariant();
 
     public static string NormalizeVersion(string version)
     {

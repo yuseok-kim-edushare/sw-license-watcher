@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using Microsoft.Extensions.Options;
 using SwLicenseWatcher.Core;
+using SwLicenseWatcher.Setup.Core;
 
 namespace SwLicenseWatcher.Api;
 
@@ -9,7 +10,9 @@ internal sealed class GitHubWorkerUpdateImporter(
     WorkerUpdatePackageStore packages,
     WorkerUpdatePinService workerPin,
     InstallerUpdatePinService installerPin,
+    CompanySetupAddressStore addresses,
     IOptions<GitHubUpdateOptions> options,
+    IOptions<ApiSecurityOptions> security,
     IUpdatePackageSigner signer,
     IUnsignedPackageNotifier unsignedPackages,
     ILogger<GitHubWorkerUpdateImporter> logger)
@@ -80,6 +83,27 @@ internal sealed class GitHubWorkerUpdateImporter(
                 "The installer deployment pin requires an inventory database.");
         }
 
+        var address = addresses.Read();
+        if (string.IsNullOrWhiteSpace(address))
+        {
+            throw new GitHubReleaseImportException(
+                System.Net.HttpStatusCode.BadRequest,
+                "Save the employee server address before importing the release.");
+        }
+
+        if (!CompanySettingsValidator.TryValidateServerBaseUrl(address, out var addressError))
+        {
+            throw new GitHubReleaseImportException(System.Net.HttpStatusCode.BadRequest, addressError);
+        }
+
+        var token = security.Value.AgentToken.Trim();
+        if (!ApiSecurityOptionsValidator.HasUsableToken(token))
+        {
+            throw new GitHubReleaseImportException(
+                System.Net.HttpStatusCode.BadRequest,
+                "Security:AgentToken must contain at least 32 characters.");
+        }
+
         var release = await ResolveReleaseAsync(request.Version, cancellationToken);
         if (!WorkerUpdatePackageStore.TryNormalizeVersion(release.TagName, out var version))
         {
@@ -98,6 +122,8 @@ internal sealed class GitHubWorkerUpdateImporter(
         var packagerSha = ExpectedSha256(sums, packagerZipName);
         var workerTemp = Path.GetTempFileName();
         var packagerTemp = Path.GetTempFileName();
+        string? setupTemp = null;
+        var setupSha = string.Empty;
         try
         {
             await DownloadVerifiedAsync(workerAsset, workerTemp, workerSha, "Worker", cancellationToken);
@@ -110,26 +136,37 @@ internal sealed class GitHubWorkerUpdateImporter(
                     "Client package signing is enabled, but Artifact Signing is not configured.");
             }
 
-            if (signer.ShouldSignClient)
+            try
             {
-                try
-                {
-                    (workerSha, packagerSha) = await SignDownloadedPackagesAsync(workerTemp, packagerTemp, cancellationToken);
-                }
-                catch (GitHubReleaseImportException)
+                (workerSha, setupSha, setupTemp) = await MaterializeClientPackagesAsync(
+                    workerTemp,
+                    packagerTemp,
+                    address,
+                    token,
+                    cancellationToken);
+            }
+            catch (GitHubReleaseImportException)
+            {
+                if (signer.ShouldSignClient)
                 {
                     unsignedPackages.NotifyUnsigned("client", version);
-                    throw;
                 }
+
+                throw;
             }
 
             await SavePackageFileAsync(packages.SavePackageAsync, version, workerTemp, cancellationToken);
             await SavePackageFileAsync(packages.SavePackagerPackageAsync, version, packagerTemp, cancellationToken);
+            await packages.SaveCompanySetupAsync(version, setupTemp, address, cancellationToken);
         }
         finally
         {
             TryDeleteFile(workerTemp);
             TryDeleteFile(packagerTemp);
+            if (setupTemp is not null)
+            {
+                TryDeleteFile(setupTemp);
+            }
         }
 
         var workerUrl = PackageUrl(workerPackageUrlForVersion(version), workerAsset);
@@ -146,7 +183,7 @@ internal sealed class GitHubWorkerUpdateImporter(
             InstallerDeploymentPin.TargetName,
             version,
             installerUrl,
-            packagerSha,
+            setupSha,
             signer.ShouldSignClient,
             InstallerDeploymentPin.StoredRollbackAfterMinutes);
         var pinned = request.UpdatePin;
@@ -169,48 +206,76 @@ internal sealed class GitHubWorkerUpdateImporter(
         logger.LogInformation("Imported Worker and installer packages {Version} from GitHub.", version);
         return new GitHubClientPackagesImportResponse(
             ToResponse(version, workerUrl, workerSha, SourceUrl(workerAsset), pinned),
-            ToResponse(version, installerUrl, packagerSha, SourceUrl(packagerAsset), pinned));
+            ToResponse(version, installerUrl, setupSha, SourceUrl(packagerAsset), pinned));
     }
 
-    private async Task<(string WorkerSha, string PackagerSha)> SignDownloadedPackagesAsync(
+    private async Task<(string WorkerSha, string SetupSha, string SetupFile)> MaterializeClientPackagesAsync(
         string workerPackagePath,
         string packagerPackagePath,
+        string serverBaseUrl,
+        string agentToken,
         CancellationToken cancellationToken)
     {
-        var work = Path.Combine(Path.GetTempPath(), "slw-sign-" + Guid.NewGuid().ToString("N"));
+        var work = Path.Combine(Path.GetTempPath(), "slw-setup-" + Guid.NewGuid().ToString("N"));
         var workerExtract = Path.Combine(work, "worker");
         var packagerExtract = Path.Combine(work, "packager");
-        var signedWorker = Path.Combine(work, "worker.zip");
-        var signedPackager = Path.Combine(work, "packager.zip");
+        var setupExe = Path.Combine(work, "setup", PayloadLayout.LauncherFileName);
+        string? setupHold = null;
         try
         {
-            Directory.CreateDirectory(workerExtract);
             Directory.CreateDirectory(packagerExtract);
-            try
+            Directory.CreateDirectory(Path.GetDirectoryName(setupExe)!);
+            Extract(packagerPackagePath, packagerExtract);
+            if (signer.ShouldSignClient)
             {
+                Directory.CreateDirectory(workerExtract);
                 Extract(workerPackagePath, workerExtract);
-                Extract(packagerPackagePath, packagerExtract);
-                var files = ClientPackageSignOrder.Build(workerExtract, packagerExtract);
-                await signer.SignFilesAsync(files, cancellationToken);
+                await signer.SignFilesAsync(
+                    ClientPackageSignOrder.Build(workerExtract, packagerExtract),
+                    cancellationToken);
+            }
+
+            CompanySetupMaterializer.Build(packagerExtract, options.Value, serverBaseUrl, agentToken, setupExe);
+            if (signer.ShouldSignClient)
+            {
+                await signer.SignFilesAsync([setupExe], cancellationToken);
+                var signedWorker = Path.Combine(work, "worker.zip");
                 ServerUpdateZip.CreateFromDirectory(workerExtract, signedWorker);
-                ServerUpdateZip.CreateFromDirectory(packagerExtract, signedPackager);
                 File.Copy(signedWorker, workerPackagePath, overwrite: true);
-                File.Copy(signedPackager, packagerPackagePath, overwrite: true);
-                return (
-                    await HashFileAsync(workerPackagePath, cancellationToken),
-                    await HashFileAsync(packagerPackagePath, cancellationToken));
             }
-            catch (UpdatePackageSignException ex)
-            {
-                throw new GitHubReleaseImportException(System.Net.HttpStatusCode.BadGateway, ex.Message);
-            }
-            catch (InvalidDataException ex)
-            {
-                throw new GitHubReleaseImportException(System.Net.HttpStatusCode.BadGateway, ex.Message);
-            }
+
+            setupHold = Path.Combine(Path.GetTempPath(), "slw-setup-" + Guid.NewGuid().ToString("N") + ".exe");
+            File.Copy(setupExe, setupHold, overwrite: true);
+            var held = setupHold;
+            setupHold = null;
+            return (
+                await HashFileAsync(workerPackagePath, cancellationToken),
+                await HashFileAsync(held, cancellationToken),
+                held);
+        }
+        catch (GitHubReleaseImportException)
+        {
+            throw;
+        }
+        catch (UpdatePackageSignException ex)
+        {
+            throw new GitHubReleaseImportException(System.Net.HttpStatusCode.BadGateway, ex.Message);
+        }
+        catch (InvalidDataException ex)
+        {
+            throw new GitHubReleaseImportException(System.Net.HttpStatusCode.BadGateway, ex.Message);
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new GitHubReleaseImportException(System.Net.HttpStatusCode.BadGateway, ex.Message);
         }
         finally
         {
+            if (setupHold is not null)
+            {
+                TryDeleteFile(setupHold);
+            }
+
             try
             {
                 if (Directory.Exists(work))

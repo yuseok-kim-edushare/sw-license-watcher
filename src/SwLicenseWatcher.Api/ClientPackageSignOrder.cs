@@ -1,3 +1,5 @@
+using SwLicenseWatcher.Setup.Core;
+
 namespace SwLicenseWatcher.Api;
 
 internal static class ClientPackageSignOrder
@@ -18,35 +20,51 @@ internal static class ClientPackageSignOrder
 
     private static readonly string[] ClientExeNames = [WorkerExe, WatchdogExe, ToastExe, SoftwareRemovalExe];
 
-    private static readonly string[] InstallerExeNames = [SetupLauncherExe, SetupUiExe, PackagerExe];
-
     public static IReadOnlyList<string> Build(string workerDirectory, string packagerDirectory)
     {
         var workerClients = RequireUnique(workerDirectory, "Worker", ClientExeNames);
-        var packagerClients = RequireUnique(packagerDirectory, "installer", ClientExeNames);
-        var installers = RequireUnique(packagerDirectory, "installer", InstallerExeNames);
-        var ordered = new List<string>(ClientExeNames.Length * 2 + InstallerExeNames.Length);
+        var embedded = EmbeddedInstallerFiles(packagerDirectory);
+        var ordered = new List<string>(embedded.Count + ClientExeNames.Length + 8);
         var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var name in ClientExeNames)
+        for (var index = 0; index < ClientExeNames.Length; index++)
         {
-            ordered.Add(workerClients[name]);
-            ordered.Add(packagerClients[name]);
-            reserved.Add(workerClients[name]);
-            reserved.Add(packagerClients[name]);
-        }
-
-        foreach (var name in InstallerExeNames)
-        {
-            reserved.Add(installers[name]);
+            var workerFile = workerClients[ClientExeNames[index]];
+            ordered.Add(workerFile);
+            ordered.Add(embedded[index]);
+            reserved.Add(workerFile);
         }
 
         AppendOtherBinaries(ordered, workerDirectory, reserved);
-        AppendOtherBinaries(ordered, packagerDirectory, reserved);
-        foreach (var name in InstallerExeNames)
+        for (var index = ClientExeNames.Length; index < embedded.Count; index++)
         {
-            ordered.Add(installers[name]);
+            ordered.Add(embedded[index]);
         }
 
+        return ordered;
+    }
+
+    public static IReadOnlyList<string> EmbeddedInstallerFiles(string packagerDirectory)
+    {
+        var clients = RequireUnique(packagerDirectory, "installer", ClientExeNames);
+        var setupUi = RequireUnique(packagerDirectory, "installer", [SetupUiExe]);
+        var ordered = new List<string>(ClientExeNames.Length + 8);
+        var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in ClientExeNames)
+        {
+            ordered.Add(clients[name]);
+            reserved.Add(clients[name]);
+        }
+
+        reserved.Add(setupUi[SetupUiExe]);
+        ReserveFileName(reserved, packagerDirectory, SetupLauncherExe);
+        ReserveFileName(reserved, packagerDirectory, PackagerExe);
+        if (ReleaseLayout.TryFindAgents(packagerDirectory, out var workerDirectory, out var watchdogDirectory))
+        {
+            AppendOtherBinaries(ordered, workerDirectory, reserved);
+            AppendOtherBinaries(ordered, watchdogDirectory, reserved);
+        }
+
+        ordered.Add(setupUi[SetupUiExe]);
         return ordered;
     }
 
@@ -84,8 +102,26 @@ internal static class ClientPackageSignOrder
         return found;
     }
 
+    private static void ReserveFileName(HashSet<string> reserved, string directory, string fileName)
+    {
+        if (!Directory.Exists(directory))
+        {
+            return;
+        }
+
+        foreach (var file in Directory.EnumerateFiles(directory, fileName, SearchOption.AllDirectories))
+        {
+            reserved.Add(file);
+        }
+    }
+
     private static void AppendOtherBinaries(List<string> ordered, string directory, HashSet<string> reserved)
     {
+        if (!Directory.Exists(directory))
+        {
+            return;
+        }
+
         var extras = new List<string>();
         foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
         {

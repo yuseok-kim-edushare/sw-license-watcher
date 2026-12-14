@@ -86,12 +86,22 @@ internal static class InstallerUpdateEndpoints
 
             return Results.Ok(new CompanySetupAddress(addresses.Save(request.ServerBaseUrl)));
         });
-        endpoints.MapGet(AgentPaths.InstallerSetup + "/{version}", (string version, CompanySetupExporter exporter) =>
+        endpoints.MapGet(AgentPaths.InstallerSetup + "/{version}", async (
+            string version,
+            HttpContext http,
+            CompanySetupExporter exporter,
+            CancellationToken cancellationToken) =>
         {
             CompanySetupFile? built = null;
             try
             {
-                built = exporter.Create(version);
+                var normalized = WorkerUpdatePackageStore.TryNormalizeVersion(version, out var safe)
+                    ? safe
+                    : version;
+                built = await exporter.CreateAsync(
+                    normalized,
+                    WorkerUpdatePackageUrls.ForInstallerSetupRequest(http.Request, normalized),
+                    cancellationToken);
                 var file = built;
                 return Results.Stream(
                     async body =>
@@ -138,7 +148,7 @@ internal static class InstallerUpdateEndpoints
                 var imported = await importer.ImportClientPackagesAsync(
                     request ?? new GitHubWorkerUpdateImportRequest(),
                     version => WorkerUpdatePackageUrls.ForRequest(http.Request, version),
-                    version => WorkerUpdatePackageUrls.ForInstallerRequest(http.Request, version),
+                    version => WorkerUpdatePackageUrls.ForInstallerSetupRequest(http.Request, version),
                     cancellationToken);
                 return Results.Ok(imported);
             }

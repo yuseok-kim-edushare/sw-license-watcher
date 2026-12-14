@@ -59,7 +59,7 @@ internal static class WorkerUpdateEndpoints
                 var imported = await importer.ImportClientPackagesAsync(
                     request ?? new GitHubWorkerUpdateImportRequest(),
                     version => WorkerUpdatePackageUrls.ForRequest(http.Request, version),
-                    version => WorkerUpdatePackageUrls.ForInstallerRequest(http.Request, version),
+                    version => WorkerUpdatePackageUrls.ForInstallerSetupRequest(http.Request, version),
                     cancellationToken);
                 return Results.Ok(imported);
             }

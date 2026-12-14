@@ -35,6 +35,111 @@ internal sealed class WorkerUpdatePackageStore
             source,
             cancellationToken);
 
+    public bool TryGetCompanySetupPath(string version, out string path)
+    {
+        path = string.Empty;
+        if (!TryNormalizeVersion(version, out var normalized) || !Directory.Exists(_root))
+        {
+            return false;
+        }
+
+        foreach (var candidate in Directory.EnumerateFiles(_root, WorkerUpdatePackageNames.CompanySetupFilePrefix(normalized) + "*.exe"))
+        {
+            if (IsCompanySetupFile(normalized, candidate))
+            {
+                path = candidate;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public bool TryGetCompanySetupForAddress(string version, string serverBaseUrl, out string path)
+    {
+        path = string.Empty;
+        if (!TryNormalizeVersion(version, out var normalized) || string.IsNullOrWhiteSpace(serverBaseUrl))
+        {
+            return false;
+        }
+
+        var candidate = Path.Combine(
+            _root,
+            WorkerUpdatePackageNames.CompanySetupExeFileName(normalized, serverBaseUrl));
+        if (!File.Exists(candidate))
+        {
+            return false;
+        }
+
+        path = candidate;
+        return true;
+    }
+
+    public async Task SaveCompanySetupAsync(
+        string version,
+        string sourceFile,
+        string serverBaseUrl,
+        CancellationToken cancellationToken)
+    {
+        if (!TryNormalizeVersion(version, out var normalized))
+        {
+            throw new GitHubReleaseImportException(
+                System.Net.HttpStatusCode.BadRequest,
+                "The installer package version is not safe to store on disk.");
+        }
+
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            Directory.CreateDirectory(_root);
+            var destination = Path.Combine(
+                _root,
+                WorkerUpdatePackageNames.CompanySetupExeFileName(normalized, serverBaseUrl));
+            var temp = destination + ".tmp";
+            try
+            {
+                await using (var input = new FileStream(sourceFile, FileMode.Open, FileAccess.Read, FileShare.Read))
+                await using (var output = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
+                {
+                    await input.CopyToAsync(output, cancellationToken);
+                }
+
+                File.Move(temp, destination, overwrite: true);
+                var saved = Path.GetFullPath(destination);
+                foreach (var existing in Directory.EnumerateFiles(
+                    _root,
+                    WorkerUpdatePackageNames.CompanySetupFilePrefix(normalized) + "*.exe"))
+                {
+                    if (!string.Equals(Path.GetFullPath(existing), saved, StringComparison.OrdinalIgnoreCase) &&
+                        IsCompanySetupFile(normalized, existing))
+                    {
+                        File.Delete(existing);
+                    }
+                }
+            }
+            finally
+            {
+                if (File.Exists(temp))
+                {
+                    File.Delete(temp);
+                }
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private static bool IsCompanySetupFile(string version, string path)
+    {
+        var name = Path.GetFileName(path);
+        var prefix = WorkerUpdatePackageNames.CompanySetupFilePrefix(version);
+        return name.StartsWith(prefix, StringComparison.Ordinal) &&
+            name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) &&
+            name.Length == prefix.Length + 64 + ".exe".Length;
+    }
+
     private bool TryGetNamedPackagePath(string version, Func<string, string> fileName, out string path)
     {
         path = string.Empty;

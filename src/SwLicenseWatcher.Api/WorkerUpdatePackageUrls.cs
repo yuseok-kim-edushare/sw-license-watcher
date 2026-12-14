@@ -10,6 +10,9 @@ internal static class WorkerUpdatePackageUrls
     internal static string ForInstallerRequest(HttpRequest request, string version) =>
         ForRequest(request, AgentPaths.InstallerPackage, version);
 
+    internal static string ForInstallerSetupRequest(HttpRequest request, string version) =>
+        ForRequest(request, AgentPaths.InstallerSetup, version);
+
     private static string ForRequest(HttpRequest request, string packagePath, string version)
     {
         var builder = new UriBuilder
@@ -44,14 +47,17 @@ internal static class WorkerUpdatePackageUrls
         HttpRequest request,
         WorkerUpdatePackageStore packages)
     {
-        if (!packages.TryGetPackagerPackagePath(pin.Version, out _))
+        var version = WorkerUpdatePackageNames.NormalizeVersion(pin.Version);
+        if (packages.TryGetCompanySetupPath(version, out _))
+        {
+            return pin with { PackageUrl = ForInstallerSetupRequest(request, version) };
+        }
+
+        if (!packages.TryGetPackagerPackagePath(version, out _))
         {
             return pin;
         }
 
-        return pin with
-        {
-            PackageUrl = ForInstallerRequest(request, WorkerUpdatePackageNames.NormalizeVersion(pin.Version))
-        };
+        return pin with { PackageUrl = ForInstallerRequest(request, version) };
     }
 }
