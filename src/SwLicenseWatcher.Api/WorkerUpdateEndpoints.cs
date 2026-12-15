@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Hosting;
 using SwLicenseWatcher.Core;
 
 namespace SwLicenseWatcher.Api;
@@ -49,15 +50,17 @@ internal static class WorkerUpdateEndpoints
             GitHubWorkerUpdateImportRequest? request,
             HttpContext http,
             GitHubWorkerUpdateImporter importer,
-            CancellationToken cancellationToken) =>
+            IHostApplicationLifetime lifetime) =>
         {
             try
             {
+                // Download, sign, cache, and pin are one procedure. The admin browser's
+                // 100 second timeout must not cancel the pin write after signing succeeds.
                 var imported = await importer.ImportClientPackagesAsync(
                     request ?? new GitHubWorkerUpdateImportRequest(),
                     version => WorkerUpdatePackageUrls.ForRequest(http.Request, version),
                     version => WorkerUpdatePackageUrls.ForInstallerSetupRequest(http.Request, version),
-                    cancellationToken);
+                    lifetime.ApplicationStopping);
                 return Results.Ok(imported);
             }
             catch (GitHubReleaseImportException ex)

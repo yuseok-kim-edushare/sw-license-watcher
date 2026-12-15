@@ -17,6 +17,9 @@ builder.Services.AddScoped(sp =>
     return new HttpClient(handler)
     {
         BaseAddress = new Uri(builder.HostEnvironment.BaseAddress),
+        // Import signs every client binary before it writes the pins and responds.
+        // The 100 second default aborts that call while the server is still signing.
+        Timeout = Timeout.InfiniteTimeSpan,
         DefaultRequestHeaders =
         {
             Accept = { new MediaTypeWithQualityHeaderValue("application/json") }

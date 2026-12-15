@@ -400,7 +400,7 @@ internal sealed class DisabledUpdatePackageSigner : IUpdatePackageSigner
 
 internal sealed class ArtifactUpdatePackageSigner(
     IOptions<ArtifactSigningOptions> options,
-    ILogger<ArtifactUpdatePackageSigner> logger) : IUpdatePackageSigner, IPackageFileSigner
+    ILogger<ArtifactUpdatePackageSigner> logger) : IUpdatePackageSigner
 {
     public bool SignClientPackages => options.Value.SignClientPackages;
 

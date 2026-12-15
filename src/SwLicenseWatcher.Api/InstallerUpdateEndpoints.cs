@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Hosting;
 using SwLicenseWatcher.Core;
 using SwLicenseWatcher.Setup.Core;
 
@@ -119,7 +120,7 @@ internal static class InstallerUpdateEndpoints
             GitHubWorkerUpdateImportRequest? request,
             HttpContext http,
             GitHubWorkerUpdateImporter importer,
-            CancellationToken cancellationToken) =>
+            IHostApplicationLifetime lifetime) =>
         {
             try
             {
@@ -127,7 +128,7 @@ internal static class InstallerUpdateEndpoints
                     request ?? new GitHubWorkerUpdateImportRequest(),
                     version => WorkerUpdatePackageUrls.ForRequest(http.Request, version),
                     version => WorkerUpdatePackageUrls.ForInstallerSetupRequest(http.Request, version),
-                    cancellationToken);
+                    lifetime.ApplicationStopping);
                 return Results.Ok(imported);
             }
             catch (GitHubReleaseImportException ex)

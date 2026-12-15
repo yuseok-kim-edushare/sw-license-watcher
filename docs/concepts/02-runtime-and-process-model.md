@@ -28,7 +28,7 @@ Setup 런처(`SwLicenseWatcher.Setup.Launcher`)는 Native AOT입니다. 실행 �
 
 PC의 Worker는 밖으로 포트를 열지 않습니다. 회사가 여는 포트는 서버 API 쪽입니다. 에이전트는 클라이언트로만 HTTPS를 호출합니다. 그래서 직원 PC의 방화벽 인바운드 예외는 이 제품의 기본 설치에 없습니다.
 
-서버 API는 반대로, 긴 작업도 호스트 안에 `BackgroundService`로 둡니다. 스키마 맞춤, 하트비트 두절 검사, 알림 발송, 선택적 패키지 서명이 요청 스레드 밖에서 돕니다. 수집 POST는 저장이 끝나면 곧 응답하고, SMTP가 느려도 그 요청을 잡지 않습니다.
+서버 API는 반대로, 요청과 무관한 반복 작업을 호스트 안에 `BackgroundService`로 둡니다. 스키마 맞춤, 하트비트 두절 검사, 알림 발송이 거기 있습니다. 수집 POST는 저장이 끝나면 곧 응답하고, SMTP가 느려도 그 요청을 잡지 않습니다. GitHub에서 클라이언트 패키지를 가져오는 일은 그와 다릅니다. 받기, 서명, 캐시, Worker 핀과 설치 관리자 핀 저장은 `GitHubWorkerUpdateImporter` 안에서 한 절차로 끝나고, 그 다음에 응답합니다. 관리자 브라우저가 끊겨도 이 절차는 취소되지 않습니다. 호스트가 멈출 때만 멈춥니다.
 
 `HostOptions.ShutdownTimeout`은 2초입니다. 서비스 중지 신호가 오면 루프는 `CancellationToken`으로 빠지고, 진행 중이던 DB 트랜잭션은 그 토큰이 취소되면 롤백되는 쪽에 가깝습니다. 2초 안에 끝나지 않으면 호스트가 프로세스를 놓습니다.
 
@@ -43,7 +43,6 @@ PC의 Worker는 밖으로 포트를 열지 않습니다. 회사가 여는 포트
 | `SchemaReconcileService` | `Database:ApplySchemaInBackground`(기본 true)일 때 DDL 적용. 실패하면 `SchemaReconcileRetry`(기본 30초) | 성공하면 그 프로세스에서는 `ExecuteAsync`가 return. 기동 시 적용이 이미 끝났어도 삭제된 PC 정리가 실패하면 재시도 |
 | `StaleHeartbeatMonitor` | `StaleHeartbeatCheckInterval`(기본 15분)마다 두절 PC를 claim | 호스트가 멈출 때까지 |
 | `NotificationDispatchService` | `NotificationPublisher` 채널의 단일 소비자. webhook과 SMTP | 호스트가 멈출 때까지. 채널에 남은 메시지는 프로세스와 함께 사라짐 |
-| `PackageSigningWorker` | `Signing:Artifact`가 서명 대상일 때 EXE/DLL 서명 | 기본 플래그는 모두 false. 꺼져 있으면 서명 작업을 만들지 않음 |
 
 `InventoryMemoryStore`는 호스팅 서비스가 아닙니다. `/api/design`에 보여 주는 수집·heartbeat 카운터만 메모리에 둡니다. 재시작되면 0입니다. 대시보드의 PC 수는 DB 조회입니다.
 

@@ -6,7 +6,7 @@ Windows API가 GitHub에서 받은 에이전트 ZIP과 API ZIP의 EXE/DLL을 서
 
 `Signing:Artifact`가 없거나 `Enabled`, `SignClientPackages`, `SignServerPackages`가 모두 `false`이면 서명하지 않고 API는 그대로 기동합니다. 세 플래그 중 하나라도 `true`인데 Endpoint·계정·프로필·도구 경로가 비어 있거나 Windows가 아닌 호스트이면 기동 시 검증에 실패합니다. `SignClientPackages`와 `SignServerPackages` 기본값은 모두 `false`입니다. 플래그가 꺼져 있으면 서명하지 않고 알림도 보내지 않습니다. 클라이언트·서버 플래그를 `true`로 켰는데 서명이 실패하면 적용/핀 갱신을 중단하고 알림을 보냅니다. 서버 플래그는 아직 켜지 않습니다. Azure에서 서명이 실제로 되는지는 회사에서 Artifact Signing 계정과 인증서 프로필을 확보한 뒤에 확인합니다. 저장소의 서명 테스트는 그 확인과 별개이며 Azure를 호출하지 않습니다.
 
-`signtool`은 HTTP 요청 안이 아니라 서명 전용 백그라운드 작업에서만 실행합니다. 그 작업도 API 서비스 계정으로 돕습니다. 서명 역할을 다른 Windows 계정에 두려면 이 작업과 계정을 분리해야 합니다.
+`signtool`은 가져오기 절차 안에서 패키지를 캐시에 넣고 핀을 저장하기 전에 실행합니다. 관리자 브라우저가 먼저 끊겨도 그 절차는 호스트가 멈출 때까지 핀 저장을 끝냅니다. signtool 자식 프로세스는 API 서비스 계정으로 돕습니다.
 
 Linux API 호스트는 이 서명을 수행하지 못합니다. 에이전트 패키지를 서명하려면 API가 Windows 서비스 또는 IIS여야 합니다.
 
