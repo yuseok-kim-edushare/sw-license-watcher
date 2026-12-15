@@ -425,6 +425,8 @@ public class GitHubWorkerUpdateImporterTests : IDisposable
         Assert.Equal(imported.Installer.Sha256, Sha(await File.ReadAllBytesAsync(SetupCache(), TestContext.Current.CancellationToken)));
         Assert.True(SignedFileCertificate.HasCertificate(ExtractEntry(WorkerCache(), "SwLicenseWatcher.Agent.Worker.exe")));
         Assert.True(SignedFileCertificate.HasCertificate(SetupCache()));
+        Assert.True(AttachedPayload.HasPayload(SetupCache()));
+        Assert.Equal((byte)'P', AttachedPayload.ReadZip(SetupCache())[0]);
         Assert.False(SignedFileCertificate.HasCertificate(ExtractEntry(PackagerCache(), "Packager.exe")));
         Assert.Empty(unsigned.Calls);
     }

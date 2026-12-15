@@ -239,6 +239,12 @@ internal sealed class GitHubWorkerUpdateImporter(
             if (signer.ShouldSignClient)
             {
                 await signer.SignFilesAsync([setupExe], cancellationToken);
+                if (!AttachedPayload.HasPayload(setupExe))
+                {
+                    throw new InvalidOperationException(
+                        "The company setup executable was signed but the payload could not be read back.");
+                }
+
                 var signedWorker = Path.Combine(work, "worker.zip");
                 ServerUpdateZip.CreateFromDirectory(workerExtract, signedWorker);
                 File.Copy(signedWorker, workerPackagePath, overwrite: true);

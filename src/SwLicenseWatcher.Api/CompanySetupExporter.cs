@@ -138,6 +138,11 @@ internal sealed class CompanySetupExporter(
             if (signer.ShouldSignClient)
             {
                 await signer.SignFilesAsync([output], cancellationToken);
+                if (!AttachedPayload.HasPayload(output))
+                {
+                    throw new InvalidOperationException(
+                        "The company setup executable was signed but the payload could not be read back.");
+                }
             }
 
             await packages.SaveCompanySetupAsync(version, output, address, cancellationToken);

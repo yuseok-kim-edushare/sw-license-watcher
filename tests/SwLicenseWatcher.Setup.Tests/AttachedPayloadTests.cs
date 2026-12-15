@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
 using SwLicenseWatcher.Setup.Core;
@@ -44,6 +45,62 @@ public class AttachedPayloadTests
 
         Assert.False(AttachedPayload.TryReadZip(host, out _, out var error));
         Assert.Contains("too small", error, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void TryReadZip_reads_a_footer_immediately_before_the_certificate()
+    {
+        using var dir = new TempDirectory();
+        var setup = Path.Combine(dir.Path, "signed.exe");
+        var zip = "PK\u0003\u0004payl"u8.ToArray();
+        WriteSignedOverlay(setup, zip, pad: 0, footerBeforeCertificate: true);
+
+        Assert.Equal(zip, AttachedPayload.ReadZip(setup));
+    }
+
+    [Fact]
+    public void TryReadZip_skips_alignment_padding_between_the_footer_and_the_certificate()
+    {
+        using var dir = new TempDirectory();
+        var setup = Path.Combine(dir.Path, "padded.exe");
+        var zip = "PK\u0003\u0004payloa"u8.ToArray();
+        WriteSignedOverlay(setup, zip, pad: 6, footerBeforeCertificate: true);
+
+        Assert.Equal(zip, AttachedPayload.ReadZip(setup));
+    }
+
+    [Fact]
+    public void TryReadZip_reads_a_footer_appended_after_the_certificate()
+    {
+        using var dir = new TempDirectory();
+        var setup = Path.Combine(dir.Path, "appended.exe");
+        var zip = "PK\u0003\u0004after"u8.ToArray();
+        WriteSignedOverlay(setup, zip, pad: 0, footerBeforeCertificate: false);
+
+        Assert.Equal(zip, AttachedPayload.ReadZip(setup));
+    }
+
+    [Fact]
+    public void TryReadZip_rejects_nonzero_bytes_between_the_footer_and_the_certificate()
+    {
+        using var dir = new TempDirectory();
+        var setup = Path.Combine(dir.Path, "dirty-pad.exe");
+        var zip = "PK\u0003\u0004payloa"u8.ToArray();
+        WriteSignedOverlay(setup, zip, pad: 6, footerBeforeCertificate: true, zeroPad: false);
+
+        Assert.False(AttachedPayload.TryReadZip(setup, out _, out var error));
+        Assert.Contains("SWLWPAY1", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TryReadZip_rejects_a_signed_file_without_a_payload_footer()
+    {
+        using var dir = new TempDirectory();
+        var setup = Path.Combine(dir.Path, "stub.exe");
+        WriteSignedOverlay(setup, zip: [], pad: 0, footerBeforeCertificate: true);
+
+        Assert.False(AttachedPayload.TryReadZip(setup, out _, out var error));
+        Assert.Contains("SWLWPAY1", error, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -104,6 +161,70 @@ public class AttachedPayloadTests
         var thrown = Assert.Throws<InvalidDataException>(() =>
             ZipExtractor.ExtractToDirectory(zip, Path.Combine(dir.Path, "out")));
         Assert.Contains("escapes", thrown.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static void WriteSignedOverlay(
+        string path,
+        byte[] zip,
+        int pad,
+        bool footerBeforeCertificate,
+        bool zeroPad = true)
+    {
+        const int headerLength = 0x200;
+        var certificate = new byte[16];
+        Array.Fill(certificate, (byte)0xCC);
+        var footer = Array.Empty<byte>();
+        if (zip.Length > 0)
+        {
+            footer = new byte[AttachedPayload.FooterLength];
+            BinaryPrimitives.WriteInt64LittleEndian(footer, zip.Length);
+            "SWLWPAY1"u8.CopyTo(footer.AsSpan(8));
+        }
+
+        int certificateOffset;
+        using (var stream = File.Create(path))
+        {
+            stream.Write(new byte[headerLength]);
+            if (footerBeforeCertificate)
+            {
+                stream.Write(zip);
+                stream.Write(footer);
+                if (pad > 0)
+                {
+                    var padding = new byte[pad];
+                    if (!zeroPad)
+                    {
+                        Array.Fill(padding, (byte)0xFF);
+                    }
+
+                    stream.Write(padding);
+                }
+
+                certificateOffset = headerLength + zip.Length + footer.Length + pad;
+                stream.Write(certificate);
+            }
+            else
+            {
+                certificateOffset = headerLength;
+                stream.Write(certificate);
+                stream.Write(zip);
+                stream.Write(footer);
+            }
+
+            var header = new byte[headerLength];
+            header[0] = (byte)'M';
+            header[1] = (byte)'Z';
+            BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(0x3C), 0x80);
+            header[0x80] = (byte)'P';
+            header[0x81] = (byte)'E';
+            BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(0x84 + 16), 0xE0);
+            BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(0x98), 0x10B);
+            BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(0x98 + 92), 16);
+            BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(0x98 + 96 + 32), (uint)certificateOffset);
+            BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(0x98 + 96 + 36), (uint)certificate.Length);
+            stream.Position = 0;
+            stream.Write(header);
+        }
     }
 
     private static byte[] CreateZip(string entryName, string content)
