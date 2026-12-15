@@ -202,7 +202,7 @@ Native AOT는 IIS in-process를 지원하지 않습니다. `api/iis/win-x64`를 
 2. IIS에서 애플리케이션 풀을 만듭니다. **.NET CLR 버전: No Managed Code**, 32비트 사용 안 함.
 3. 사이트를 만들고 실제 경로를 `api/iis/win-x64` 폴더로 지정합니다. HTTPS 바인딩과 인증서는 IIS에서 설정합니다.
 4. [appsettings.api.iis.company.json](../deploy/examples/appsettings.api.iis.company.json)을 해당 폴더의 `appsettings.json`으로 복사하고 토큰·연결 문자열을 넣습니다. `Kestrel:Endpoints`는 넣지 않습니다.
-5. 게시 산출물의 `web.config`는 `hostingModel="InProcess"`, `processPath="dotnet"`, `arguments=".\SwLicenseWatcher.Api.dll"`이며 `stdoutLogEnabled="true"`, `stdoutLogFile=".\logs\stdout"`이 기본입니다. `logs` 폴더가 있으면 IIS가 stdout 로그를 기록하므로 사이트 폴더에 `logs`를 만들고 앱 풀 계정에 쓰기 권한을 줍니다. `requestTimeout="20:00:00"`은 정상 SSE(`/api/agents/events`)가 ANCM 기본 2분에 끊기지 않게 하는 값입니다. `minBytesPerSecond="0"`은 IIS 기본 240B/s가 하트비트 사이의 SSE와 잠시 멈춘 다운로드를 끊지 않게 하는 값입니다. 사이트나 앱 풀을 멈추면 API가 그 스트림을 바로 닫고, `shutdownTimeLimit="2"`는 그 뒤에도 프로세스가 남을 때의 ANCM 상한입니다. 앱 풀 고급 설정의 Shutdown Time Limit(기본 90초)은 다른 요청이 남을 때의 상한으로 5초를 권합니다.
+5. 게시 산출물의 `web.config`는 `hostingModel="InProcess"`, `processPath="dotnet"`, `arguments=".\SwLicenseWatcher.Api.dll"`이며 `stdoutLogEnabled="true"`, `stdoutLogFile=".\logs\stdout"`이 기본입니다. `logs` 폴더가 있으면 IIS가 stdout 로그를 기록하므로 사이트 폴더에 `logs`를 만들고 앱 풀 계정에 쓰기 권한을 줍니다. `requestTimeout="20:00:00"`은 정상 SSE(`/api/agents/events`)가 ANCM 기본 2분에 끊기지 않게 하는 값입니다. 사이트나 앱 풀을 멈추면 API가 그 스트림을 바로 닫고, `shutdownTimeLimit="2"`는 그 뒤에도 프로세스가 남을 때의 ANCM 상한입니다. 앱 풀 고급 설정의 Shutdown Time Limit(기본 90초)은 다른 요청이 남을 때의 상한으로 5초를 권합니다.
 6. 풀을 재순환한 뒤 사이트 URL로 `/health`를 확인하고, 브라우저에서 `/admin` 대시보드가 열리는지 봅니다.
 
 IIS가 TLS를 종료하므로 에이전트의 `ServerBaseUrl`은 사이트 HTTPS 주소입니다.

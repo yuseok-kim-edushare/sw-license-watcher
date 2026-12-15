@@ -122,6 +122,7 @@ internal static class UserMessageEndpoints
             // Heartbeats are 20 seconds apart, below Kestrel's default 240 byte/s floor.
             ResponsePacing.AllowQuietGaps(http);
             await http.Response.StartAsync(cancellationToken);
+            await WritePingAsync(http, cancellationToken);
 
             var pending = await store.ListPendingAsync(
                 normalizedDeviceCode, UserMessageGrant.PendingFlushLimit, cancellationToken);
@@ -150,7 +151,7 @@ internal static class UserMessageEndpoints
             {
                 while (!ct.IsCancellationRequested)
                 {
-                    var ping = Task.Delay(TimeSpan.FromSeconds(20), ct);
+                    var ping = Task.Delay(EventStreamPing.Interval, ct);
                     var completed = await Task.WhenAny(move, removalMove, ping);
                     if (ct.IsCancellationRequested)
                     {
@@ -226,6 +227,30 @@ internal static class UserMessageEndpoints
         return http.Response.WriteAsync(payload, Encoding.UTF8, cancellationToken);
     }
 
-    private static Task WritePingAsync(HttpContext http, CancellationToken cancellationToken) =>
-        http.Response.WriteAsync(": ping\n\n", Encoding.UTF8, cancellationToken);
+    private static async Task WritePingAsync(HttpContext http, CancellationToken cancellationToken)
+    {
+        await http.Response.WriteAsync(EventStreamPing.Body, Encoding.UTF8, cancellationToken);
+        await http.Response.Body.FlushAsync(cancellationToken);
+    }
+}
+
+internal static class EventStreamPing
+{
+    internal static readonly TimeSpan Interval = TimeSpan.FromSeconds(20);
+
+    // Default of system.applicationHost/webLimits minBytesPerSecond. That section is
+    // MachineOnly, so a site web.config cannot set it.
+    internal const int IisMinimumBytesPerSecond = 240;
+
+    internal static readonly string Body = Create(Interval);
+
+    internal static string Create(TimeSpan interval)
+    {
+        var windowSeconds = checked((int)Math.Ceiling(interval.TotalSeconds) * 2);
+        var minimumBytes = checked(IisMinimumBytesPerSecond * windowSeconds + 1);
+        const string prefix = ": ";
+        const string suffix = "\n\n";
+        var padding = minimumBytes - Encoding.UTF8.GetByteCount(prefix) - Encoding.UTF8.GetByteCount(suffix);
+        return prefix + new string('.', Math.Max(padding, 0)) + suffix;
+    }
 }

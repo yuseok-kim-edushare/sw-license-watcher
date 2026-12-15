@@ -79,7 +79,7 @@ public class SseEventReaderTests
     [Fact]
     public async Task ReadAsync_parses_user_message_and_ignores_ping()
     {
-        var payload = ": ping\n\nevent: user-message\ndata: {\"id\":4,\"title\":\"T\",\"body\":\"B\"}\n\n";
+        var payload = ": " + new string('.', 5000) + "\n\nevent: user-message\ndata: {\"id\":4,\"title\":\"T\",\"body\":\"B\"}\n\n";
         await using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(payload));
         var events = new List<SseEvent>();
         await foreach (var item in SseEventReader.ReadAsync(stream, CancellationToken.None))
