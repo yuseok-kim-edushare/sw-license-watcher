@@ -268,7 +268,6 @@
     private DeviceDetail? _device;
     private IReadOnlyList<DeviceInstallation> _installations = [];
     private IReadOnlyList<SoftwareDevice> _softwareDevices = [];
-    private IReadOnlyList<SoftwarePolicyEntry> _policies = [];
     private int _softwareTotal;
     private bool _loading;
     private bool _policyDialogOpen;
@@ -319,7 +318,6 @@
         _softwareNotes = "";
         _error = "";
         _softwareDevices = [];
-        _policies = [];
         _softwareTotal = 0;
         ClosePolicyDialog();
         _loading = true;
@@ -415,7 +413,6 @@
         _device = null;
         _installations = [];
         _softwareDevices = [];
-        _policies = [];
         ClosePolicyDialog();
         _error = "";
         _loading = false;
@@ -457,32 +454,26 @@
 
         SoftwarePolicyEntry? policyDetails = null;
         var policyError = "";
-        IReadOnlyList<SoftwarePolicyEntry> policiesToMatch = _policies;
         var succeeded = await Requests.RunAsync(async () =>
         {
-            if (policiesToMatch.Count == 0)
+            var policies = new List<SoftwarePolicyEntry>();
+            const int take = 1000;
+            var skip = 0;
+            var totalCount = 0;
+            do
             {
-                var policies = new List<SoftwarePolicyEntry>();
-                const int take = 1000;
-                var skip = 0;
-                var totalCount = 0;
-                do
+                var page = await Api.GetPoliciesAsync($"skip={skip}&take={take}");
+                var items = page.Items ?? [];
+                if (items.Count == 0 && skip < page.TotalCount)
                 {
-                    var page = await Api.GetPoliciesAsync($"skip={skip}&take={take}");
-                    var items = page.Items ?? [];
-                    if (items.Count == 0 && skip < page.TotalCount)
-                    {
-                        throw new InvalidOperationException("정책 목록이 끝까지 불러와지지 않았습니다.");
-                    }
-
-                    policies.AddRange(items);
-                    totalCount = page.TotalCount;
-                    skip += items.Count;
+                    throw new InvalidOperationException("정책 목록이 끝까지 불러와지지 않았습니다.");
                 }
-                while (skip < totalCount && skip > 0);
 
-                policiesToMatch = policies;
+                policies.AddRange(items);
+                totalCount = page.TotalCount;
+                skip += items.Count;
             }
+            while (skip < totalCount && skip > 0);
 
             var installed = new InstalledSoftwareEntry(
                 softwareName,
@@ -491,7 +482,7 @@
                 InstallLocation: null,
                 DiscoveryScope: "",
                 DiscoverySource: "");
-            policyDetails = SoftwarePolicyMatcher.Match(installed, policiesToMatch).Policy;
+            policyDetails = SoftwarePolicyMatcher.Match(installed, policies).Policy;
         }, message => policyError = message);
         if (requestGeneration != _policyRequestGeneration)
         {
@@ -501,7 +492,6 @@
         _policyLoading = false;
         if (succeeded)
         {
-            _policies = policiesToMatch;
             _policyDetails = policyDetails;
         }
         else

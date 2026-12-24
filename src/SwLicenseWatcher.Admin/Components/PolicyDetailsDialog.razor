@@ -1,12 +1,13 @@
 @using static DashboardPresentation
+@inject IJSRuntime Js
 
 @if (Open)
 {
-    <div class="policy-modal-backdrop" role="presentation" @onclick="CloseAsync">
-        <section class="policy-modal" role="dialog" aria-modal="true" aria-labelledby="policy-modal-title" @onclick:stopPropagation="true">
+    <dialog @ref="_dialog" class="policy-modal-backdrop" aria-labelledby="policy-modal-title" @onclick="CloseAsync">
+        <section class="policy-modal" @onclick:stopPropagation="true">
             <header class="policy-modal-head">
                 <h2 id="policy-modal-title">적용 정책</h2>
-                <button type="button" @onclick="CloseAsync">닫기</button>
+                <button type="button" autofocus data-policy-close @onclick="CloseAsync">닫기</button>
             </header>
             @if (Loading)
             {
@@ -43,7 +44,7 @@
                 </dl>
             }
         </section>
-    </div>
+    </dialog>
 }
 
 @code {
@@ -54,7 +55,27 @@
     [Parameter] public string? AppliedTo { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
 
-    private Task CloseAsync() => OnClose.InvokeAsync();
+    private ElementReference _dialog;
+    private bool _shown;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Open && !_shown)
+        {
+            _shown = true;
+            await Js.InvokeVoidAsync("swlwPolicyDialog.show", _dialog);
+        }
+        else if (!Open)
+        {
+            _shown = false;
+        }
+    }
+
+    private async Task CloseAsync()
+    {
+        await Js.InvokeVoidAsync("swlwPolicyDialog.close", _dialog);
+        await OnClose.InvokeAsync();
+    }
 
     private static string ClassificationName(SoftwarePolicyClassification classification) =>
         SoftwarePolicyClassificationNames.ToStorage(classification);
