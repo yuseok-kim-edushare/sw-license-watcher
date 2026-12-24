@@ -200,11 +200,11 @@
                 </div>
                 <p class="meta">설치 PC @_softwareTotal 대</p>
                 <table class="data">
-                    <thead><tr><th>자산코드</th><th>PC 명</th><th>OS</th><th>버전</th><th>게시자</th><th>설치 일시</th><th>분류</th><th>라이선스</th></tr></thead>
+                    <thead><tr><th>자산코드</th><th>PC 명</th><th>OS</th><th>버전</th><th>게시자</th><th>설치 일시</th><th>분류</th><th>라이선스</th><th>정책</th></tr></thead>
                     <tbody>
                         @if (_softwareDevices.Count == 0)
                         {
-                            <tr><td class="empty" colspan="8">항목이 없습니다.</td></tr>
+                            <tr><td class="empty" colspan="9">항목이 없습니다.</td></tr>
                         }
                         else
                         {
@@ -227,6 +227,7 @@
                                             @LicenseLabel(row.LicenseSource)
                                         }
                                     </td>
+                                    <td><button type="button" class="linkish" @onclick="@(() => ShowSoftwarePolicyAsync(row))">정책 보기</button></td>
                                 </tr>
                             }
                         }
@@ -238,6 +239,8 @@
     </div>
     </div>
 }
+<PolicyDetailsDialog Open="_policyDialogOpen" Policy="_policyDetails" Loading="_policyLoading" Error="_policyError"
+                     AppliedTo="_policyAppliedTo" OnClose="ClosePolicyDialog" />
 
 @code {
     [Parameter] public EventCallback Changed { get; set; }
@@ -259,11 +262,18 @@
     private string _messageBody = "";
     private string _softwareNotes = "";
     private string _policyPattern = "";
+    private string? _policyAppliedTo;
+    private string _policyError = "";
+    private SoftwarePolicyEntry? _policyDetails;
     private DeviceDetail? _device;
     private IReadOnlyList<DeviceInstallation> _installations = [];
     private IReadOnlyList<SoftwareDevice> _softwareDevices = [];
+    private IReadOnlyList<SoftwarePolicyEntry> _policies = [];
     private int _softwareTotal;
     private bool _loading;
+    private bool _policyDialogOpen;
+    private bool _policyLoading;
+    private int _policyRequestGeneration;
     private bool _removalBusy;
 
     public bool IsOpen => _kind is not null;
@@ -309,7 +319,9 @@
         _softwareNotes = "";
         _error = "";
         _softwareDevices = [];
+        _policies = [];
         _softwareTotal = 0;
+        ClosePolicyDialog();
         _loading = true;
         await InvokeAsync(StateHasChanged);
         await LoadSoftwareAsync();
@@ -403,6 +415,8 @@
         _device = null;
         _installations = [];
         _softwareDevices = [];
+        _policies = [];
+        ClosePolicyDialog();
         _error = "";
         _loading = false;
         _ = InvokeAsync(StateHasChanged);
@@ -428,6 +442,81 @@
                 _classifyAs = SoftwarePolicyClassificationNames.ToStorage(match.Classification);
             }
         }, _ => { });
+    }
+
+    private async Task ShowSoftwarePolicyAsync(SoftwareDevice software)
+    {
+        var requestGeneration = ++_policyRequestGeneration;
+        var softwareName = _key;
+        _policyDetails = null;
+        _policyError = "";
+        _policyAppliedTo = $"{softwareName} {Dash(software.Version)} · {software.DeviceCode}";
+        _policyLoading = true;
+        _policyDialogOpen = true;
+        await InvokeAsync(StateHasChanged);
+
+        SoftwarePolicyEntry? policyDetails = null;
+        var policyError = "";
+        IReadOnlyList<SoftwarePolicyEntry> policiesToMatch = _policies;
+        var succeeded = await Requests.RunAsync(async () =>
+        {
+            if (policiesToMatch.Count == 0)
+            {
+                var policies = new List<SoftwarePolicyEntry>();
+                const int take = 1000;
+                var skip = 0;
+                var totalCount = 0;
+                do
+                {
+                    var page = await Api.GetPoliciesAsync($"skip={skip}&take={take}");
+                    var items = page.Items ?? [];
+                    if (items.Count == 0 && skip < page.TotalCount)
+                    {
+                        throw new InvalidOperationException("정책 목록이 끝까지 불러와지지 않았습니다.");
+                    }
+
+                    policies.AddRange(items);
+                    totalCount = page.TotalCount;
+                    skip += items.Count;
+                }
+                while (skip < totalCount && skip > 0);
+
+                policiesToMatch = policies;
+            }
+
+            var installed = new InstalledSoftwareEntry(
+                softwareName,
+                software.Version,
+                software.Publisher,
+                InstallLocation: null,
+                DiscoveryScope: "",
+                DiscoverySource: "");
+            policyDetails = SoftwarePolicyMatcher.Match(installed, policiesToMatch).Policy;
+        }, message => policyError = message);
+        if (requestGeneration != _policyRequestGeneration)
+        {
+            return;
+        }
+
+        _policyLoading = false;
+        if (succeeded)
+        {
+            _policies = policiesToMatch;
+            _policyDetails = policyDetails;
+        }
+        else
+        {
+            _policyError = policyError;
+        }
+    }
+
+    private void ClosePolicyDialog()
+    {
+        _policyRequestGeneration++;
+        _policyDialogOpen = false;
+        _policyLoading = false;
+        _policyDetails = null;
+        _policyError = "";
     }
 
     private async Task SaveDeviceProfileAsync()

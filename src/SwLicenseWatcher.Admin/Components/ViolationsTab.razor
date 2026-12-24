@@ -42,7 +42,8 @@
                     <td><button type="button" class="linkish" @onclick="@(() => OpenPcAsync(row.PcId))">@Dash(row.DeviceCode)</button></td>
                     <td><button type="button" class="linkish" @onclick="@(() => OpenPcAsync(row.PcId))">@Dash(row.HostName)</button></td>
                     <td><button type="button" class="linkish" @onclick="@(() => Drawer.OpenSoftwareAsync(row.SoftwareName))">@Dash(row.SoftwareName)</button></td><td>@Dash(row.SoftwareVersion)</td>
-                    <td>@Dash(row.PolicyProductName)</td><td>@Dash(ClassificationStorage(row.Classification))</td>
+                    <td><button type="button" class="linkish" @onclick="@(() => ShowPolicyAsync(row))">@Dash(row.PolicyProductName)</button></td>
+                    <td>@Dash(ClassificationStorage(row.Classification))</td>
                     <td>@FormatTime(row.DetectedAtUtc)</td><td>@FormatTime(row.LastSeenAtUtc)</td>
                 </tr>
             }
@@ -51,10 +52,18 @@
 </table>
 <Pagination From="PageFrom" To="PageTo" Total="TotalCount" CanPrev="CanPrev" CanNext="CanNext"
             Previous="PrevPageAsync" Next="NextPageAsync" />
+<PolicyDetailsDialog Open="_policyDialogOpen" Policy="_policy" Loading="_policyLoading" Error="_policyError"
+                     AppliedTo="_policyAppliedTo" OnClose="ClosePolicyDialog" />
 
 @code {
     private string _since = "";
     private IReadOnlyList<SoftwareViolationEntry> _violations = [];
+    private SoftwarePolicyEntry? _policy;
+    private string? _policyAppliedTo;
+    private string _policyError = "";
+    private bool _policyDialogOpen;
+    private bool _policyLoading;
+    private int _policyRequestGeneration;
 
     public override async Task RefreshAsync()
     {
@@ -76,5 +85,39 @@
         {
             parts.Add("since=" + Uri.EscapeDataString(_since));
         }
+    }
+
+    private async Task ShowPolicyAsync(SoftwareViolationEntry violation)
+    {
+        var requestGeneration = ++_policyRequestGeneration;
+        _policy = null;
+        _policyAppliedTo = $"{violation.SoftwareName} {Dash(violation.SoftwareVersion)} · {violation.DeviceCode}";
+        _policyError = "";
+        _policyLoading = true;
+        _policyDialogOpen = true;
+        await InvokeAsync(StateHasChanged);
+
+        SoftwarePolicyEntry? policy = null;
+        var policyError = "";
+        await Requests.RunAsync(async () =>
+        {
+            policy = await Api.GetPolicyByIdAsync(violation.PolicyId);
+        }, message => policyError = message);
+        if (requestGeneration != _policyRequestGeneration)
+        {
+            return;
+        }
+
+        _policy = policy;
+        _policyError = policyError;
+        _policyLoading = false;
+    }
+
+    private void ClosePolicyDialog()
+    {
+        _policyRequestGeneration++;
+        _policyDialogOpen = false;
+        _policy = null;
+        _policyError = "";
     }
 }
