@@ -239,8 +239,8 @@
     </div>
     </div>
 }
-<PolicyDetailsDialog Open="_policyDialogOpen" Policy="_policyDetails" Loading="_policyLoading" Error="_policyError"
-                     AppliedTo="_policyAppliedTo" OnClose="ClosePolicyDialog" />
+<PolicyDetailsDialog Open="_policyDialogOpen" Policy="_policyDetails" Loading="_policyLoading" Error="@_policyError"
+                     AppliedTo="@_policyAppliedTo" OnClose="ClosePolicyDialog" />
 
 @code {
     [Parameter] public EventCallback Changed { get; set; }
