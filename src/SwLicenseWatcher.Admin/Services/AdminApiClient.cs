@@ -110,6 +110,9 @@ public sealed class AdminApiClient(HttpClient http, IJSRuntime js, TokenStore to
     public Task<PolicyListResponse> GetPoliciesAsync(string query, CancellationToken cancellationToken = default) =>
         GetAsync<PolicyListResponse>($"/api/policies?{query}", cancellationToken);
 
+    public Task<SoftwarePolicyEntry> GetPolicyByIdAsync(long id, CancellationToken cancellationToken = default) =>
+        GetAsync<SoftwarePolicyEntry>($"/api/policies/{id}", cancellationToken);
+
     public Task<EntitlementListResponse> GetEntitlementsAsync(string query, CancellationToken cancellationToken = default) =>
         GetAsync<EntitlementListResponse>($"/api/entitlements?{query}", cancellationToken);
 

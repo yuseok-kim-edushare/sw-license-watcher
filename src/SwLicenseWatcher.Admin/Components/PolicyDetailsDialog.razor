@@ -1,0 +1,90 @@
+@using static DashboardPresentation
+@inject IJSRuntime Js
+
+@if (Open)
+{
+    <dialog @ref="_dialog" class="policy-modal-backdrop" aria-labelledby="policy-modal-title" @onclick="CloseAsync">
+        <section class="policy-modal" @onclick:stopPropagation="true">
+            <header class="policy-modal-head">
+                <h2 id="policy-modal-title">적용 정책</h2>
+                <button type="button" autofocus data-policy-close @onclick="CloseAsync">닫기</button>
+            </header>
+            @if (Loading)
+            {
+                <p class="meta">정책을 불러오는 중...</p>
+            }
+            else if (!string.IsNullOrEmpty(Error))
+            {
+                <p class="error">@Error</p>
+            }
+            else if (Policy is null)
+            {
+                <p class="meta">이 소프트웨어에 적용된 정책이 없습니다.</p>
+            }
+            else
+            {
+                @if (!string.IsNullOrWhiteSpace(AppliedTo))
+                {
+                    <p class="meta">@AppliedTo</p>
+                }
+                <dl class="policy-details">
+                    <dt>정책 ID</dt><dd>@Policy.Id</dd>
+                    <dt>제품 이름 패턴</dt><dd>@Dash(Policy.ProductName)</dd>
+                    <dt>게시자 패턴</dt><dd>@Dash(Policy.Publisher)</dd>
+                    <dt>버전 패턴</dt><dd>@Dash(Policy.VersionPattern)</dd>
+                    <dt>분류 결과</dt>
+                    <dd>
+                        <strong>@ClassificationName(Policy.Classification)</strong>
+                        <span class="meta"> — @ClassificationDescription(Policy.Classification)</span>
+                    </dd>
+                    <dt>기본 라이선스</dt><dd>@LicenseLabel(Policy.DefaultLicenseSource)</dd>
+                    <dt>정책 메모</dt><dd>@Dash(Policy.Notes)</dd>
+                    <dt>상태</dt><dd>@(Policy.Enabled ? "사용" : "중지")</dd>
+                    <dt>수정 시각</dt><dd>@FormatTime(Policy.UpdatedAtUtc)</dd>
+                </dl>
+            }
+        </section>
+    </dialog>
+}
+
+@code {
+    [Parameter] public SoftwarePolicyEntry? Policy { get; set; }
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public bool Loading { get; set; }
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public string? AppliedTo { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private ElementReference _dialog;
+    private bool _shown;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Open && !_shown)
+        {
+            _shown = true;
+            await Js.InvokeVoidAsync("swlwPolicyDialog.show", _dialog);
+        }
+        else if (!Open)
+        {
+            _shown = false;
+        }
+    }
+
+    private async Task CloseAsync()
+    {
+        await Js.InvokeVoidAsync("swlwPolicyDialog.close", _dialog);
+        await OnClose.InvokeAsync();
+    }
+
+    private static string ClassificationName(SoftwarePolicyClassification classification) =>
+        SoftwarePolicyClassificationNames.ToStorage(classification);
+
+    private static string ClassificationDescription(SoftwarePolicyClassification classification) => classification switch
+    {
+        SoftwarePolicyClassification.Whitelist => "허용된 소프트웨어",
+        SoftwarePolicyClassification.Managed => "라이선스 출처 관리 대상",
+        SoftwarePolicyClassification.Blacklist => "금지 소프트웨어",
+        _ => "분류 정보 없음"
+    };
+}
