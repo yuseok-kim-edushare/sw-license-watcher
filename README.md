@@ -494,4 +494,4 @@ dotnet run --project src/SwLicenseWatcher.Agent.Watchdog -- --Watchdog:RunOnceFo
 
 ## 라이선스
 
-이 프로젝트는 [MIT License](LICENSE)로 배포됩니다. 사용된 서드파티 구성 요소의 라이선스 정보는 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)를 참고하세요.
+이 프로젝트는 [MIT License](LICENSE)로 배포됩니다. 사용된 서드파티 구성 요소의 라이선스 정보는 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)를 참고하세요. Windows용 `.NET Native AOT` 빌드 및 런타임 산출물의 경우 Visual Studio의 MSVC++ 에셋에 의존하며, 이에 관한 저작권·라이선스 고지도 `THIRD-PARTY-NOTICES.md`에 명시되어 있습니다.
