@@ -115,6 +115,16 @@ public sealed class AgentSetupOrchestrator
         _machine.RegisterArp(settings.Version, installedSetup);
     }
 
+    public void OverwriteInstalledVersion(string version, string? setupExe = null)
+    {
+        StampInstalledVersion(SetupPaths.WorkerDirectory(_installRoot), version);
+        StampInstalledVersion(SetupPaths.WatchdogDirectory(_installRoot), version);
+        var installedSetup = string.IsNullOrWhiteSpace(setupExe)
+            ? SetupPaths.InstalledSetupExe(_installRoot)
+            : setupExe;
+        _machine.RegisterArp(version, installedSetup);
+    }
+
     public void Uninstall(bool removeState)
     {
         EnsureCanChangeMachine();

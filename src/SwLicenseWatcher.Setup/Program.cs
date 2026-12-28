@@ -73,6 +73,17 @@ internal static class Program
             var upgrade = new InPlaceUpgradeAuthorizer(
                 new UpgradeAuthorizationApiClient(http),
                 new MldsaUpgradeProofFactory());
+            if (arguments.Quiet)
+            {
+                Environment.ExitCode = QuietInstall.Run(
+                    settings,
+                    payloadDirectory,
+                    arguments,
+                    setup,
+                    upgrade);
+                return;
+            }
+
             Application.Run(new InstallForm(settings, payloadDirectory, arguments.SourceExePath, setup, upgrade));
         }
     }

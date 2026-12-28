@@ -123,6 +123,20 @@ internal sealed class WindowsAgentMachineIntegration : IAgentMachineIntegration
         }
     }
 
+    public string? ReadArpDisplayVersion()
+    {
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(SetupPaths.ArpRegistryPath, writable: false);
+            var value = key?.GetValue("DisplayVersion") as string;
+            return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+        {
+            return null;
+        }
+    }
+
     public bool ServiceExists(string name) =>
         ServiceController.GetServices().Any(service =>
             string.Equals(service.ServiceName, name, StringComparison.OrdinalIgnoreCase));
