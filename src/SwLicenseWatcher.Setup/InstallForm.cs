@@ -5,7 +5,7 @@ namespace SwLicenseWatcher.Setup;
 internal sealed class InstallForm : Form
 {
     private readonly CompanySettings _settings;
-    private readonly AgentSetupOrchestrator _setup;
+    private readonly SetupInstallCoordinator _coordinator;
     private readonly ExistingAgentInstallation _existing;
     private readonly InPlaceUpgradeAuthorizer? _upgradeAuthorizer;
     private readonly string? _sourceExePath;
@@ -25,9 +25,9 @@ internal sealed class InstallForm : Form
         _settings = settings;
         _payloadDirectory = payloadDirectory;
         _sourceExePath = sourceExePath;
-        _setup = setup;
+        _coordinator = new SetupInstallCoordinator(setup);
         _upgradeAuthorizer = upgradeAuthorizer;
-        _existing = setup.DetectExistingInstallation();
+        _existing = _coordinator.DetectExistingInstallation();
 
         Text = SetupPaths.ProductName + (_existing.IsPresent ? " 업그레이드" : " 설치");
         FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -175,26 +175,26 @@ internal sealed class InstallForm : Form
         UseWaitCursor = true;
         try
         {
-            if (_existing.IsPresent)
+            var progress = new Progress<string>(message =>
             {
-                if (_upgradeAuthorizer is null)
-                {
-                    throw new InvalidOperationException("업그레이드 확인을 준비하지 못했습니다.");
-                }
-
-                await _upgradeAuthorizer.AuthorizeAsync(_existing, deviceCode, CancellationToken.None);
-                _status.Text = _settings.Version + " 으로 업그레이드하는 중입니다...";
+                _status.Text = message;
                 _status.Refresh();
-            }
-
-            await Task.Run(() => _setup.Install(_settings, _payloadDirectory, deviceCode, _sourceExePath));
+            });
+            var outcome = await Task.Run(() => _coordinator.InstallAsync(
+                _settings,
+                _payloadDirectory,
+                deviceCode,
+                _sourceExePath,
+                _upgradeAuthorizer,
+                progress,
+                CancellationToken.None));
             _status.ForeColor = Color.DarkGreen;
-            _status.Text = _existing.IsPresent
-                ? "업그레이드가 끝났습니다. 서비스가 실행 중입니다."
-                : "설치가 끝났습니다. 서비스가 실행 중입니다.";
+            var finished = outcome.Kind == SetupInstallKind.Upgrade
+                ? "업그레이드가 끝났습니다."
+                : "설치가 끝났습니다.";
+            _status.Text = finished + " 서비스가 실행 중입니다.";
             MessageBox.Show(
-                (_existing.IsPresent ? "업그레이드가 끝났습니다." : "설치가 끝났습니다.") +
-                "\n등록 이름: " + deviceCode,
+                finished + "\n등록 이름: " + deviceCode,
                 SetupPaths.ProductName,
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Information);

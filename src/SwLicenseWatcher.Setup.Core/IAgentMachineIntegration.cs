@@ -20,4 +20,9 @@ public interface IAgentMachineIntegration
     void RegisterArp(string version, string setupExe);
 
     void DeleteArp();
+
+    /// <summary>
+    /// Reads the ARP DisplayVersion written by Setup, if the uninstall key exists.
+    /// </summary>
+    string? ReadArpDisplayVersion() => null;
 }

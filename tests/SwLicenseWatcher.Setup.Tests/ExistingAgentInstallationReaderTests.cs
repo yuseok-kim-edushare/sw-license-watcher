@@ -44,6 +44,8 @@ public class ExistingAgentInstallationReaderTests
         Assert.Equal("FACTORY", existing.DomainName);
         Assert.True(existing.HasDeviceIdentity);
         Assert.Null(existing.InstalledVersion);
+        Assert.Null(existing.WatchdogVersion);
+        Assert.True(existing.HasConsistentVersionMarkers);
         Assert.False(existing.RequiresServerKeyAuthorization);
     }
 
@@ -65,11 +67,45 @@ public class ExistingAgentInstallationReaderTests
 
         Assert.Equal("0.1.0", existing.InstalledVersion);
         Assert.True(existing.RequiresServerKeyAuthorization);
+        Assert.True(existing.HasConsistentVersionMarkers);
+    }
+
+    [Fact]
+    public void Mismatched_worker_watchdog_and_arp_versions_are_inconsistent()
+    {
+        using var directory = new TempDirectory();
+        var installRoot = Path.Combine(directory.Path, "install");
+        Directory.CreateDirectory(SetupPaths.WorkerDirectory(installRoot));
+        Directory.CreateDirectory(SetupPaths.WatchdogDirectory(installRoot));
+        File.WriteAllText(SetupPaths.WorkerExe(installRoot), "worker");
+        File.WriteAllText(SetupPaths.WatchdogExe(installRoot), "watchdog");
+        File.WriteAllText(
+            Path.Combine(SetupPaths.WorkerDirectory(installRoot), PayloadLayout.VersionFileName),
+            "0.0.25");
+        File.WriteAllText(
+            Path.Combine(SetupPaths.WatchdogDirectory(installRoot), PayloadLayout.VersionFileName),
+            "0.0.0-local");
+        var machine = new EmptyMachine { ArpDisplayVersion = "0.0.0-local" };
+
+        var existing = new ExistingAgentInstallationReader(
+            machine,
+            installRoot,
+            Path.Combine(directory.Path, "state")).Read();
+
+        Assert.Equal("0.0.25", existing.InstalledVersion);
+        Assert.Equal("0.0.0-local", existing.WatchdogVersion);
+        Assert.Equal("0.0.0-local", existing.ArpDisplayVersion);
+        Assert.False(existing.HasConsistentVersionMarkers);
+        Assert.False(existing.RequiresServerKeyAuthorization);
     }
 
     private sealed class EmptyMachine : IAgentMachineIntegration
     {
+        public string? ArpDisplayVersion { get; set; }
+
         public bool ServiceExists(string name) => false;
+
+        public string? ReadArpDisplayVersion() => ArpDisplayVersion;
 
         public void StopService(string name)
         {

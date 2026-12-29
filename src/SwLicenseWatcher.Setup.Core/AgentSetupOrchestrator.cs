@@ -115,6 +115,16 @@ public sealed class AgentSetupOrchestrator
         _machine.RegisterArp(settings.Version, installedSetup);
     }
 
+    public void OverwriteInstalledVersion(string version, string? setupExe = null)
+    {
+        StampInstalledVersion(SetupPaths.WorkerDirectory(_installRoot), version);
+        StampInstalledVersion(SetupPaths.WatchdogDirectory(_installRoot), version);
+        var installedSetup = string.IsNullOrWhiteSpace(setupExe)
+            ? SetupPaths.InstalledSetupExe(_installRoot)
+            : setupExe;
+        _machine.RegisterArp(version, installedSetup);
+    }
+
     public void Uninstall(bool removeState)
     {
         EnsureCanChangeMachine();
@@ -271,7 +281,19 @@ public sealed class AgentSetupOrchestrator
             return;
         }
 
-        File.Copy(source, destination, overwrite: true);
+        const int attempts = 12;
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                File.Copy(source, destination, overwrite: true);
+                return;
+            }
+            catch (IOException) when (attempt < attempts)
+            {
+                Thread.Sleep(250);
+            }
+        }
     }
 
     private static bool PathsEqual(string left, string right) =>

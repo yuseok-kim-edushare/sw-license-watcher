@@ -4,6 +4,12 @@ public sealed class SetupArguments
 {
     public bool Uninstall { get; init; }
 
+    public bool Quiet { get; init; }
+
+    public string? DeviceCode { get; init; }
+
+    public string? LogPath { get; init; }
+
     public string? SourceExePath { get; init; }
 
     public string? PayloadDirectory { get; init; }
@@ -11,8 +17,11 @@ public sealed class SetupArguments
     public static SetupArguments Parse(IReadOnlyList<string> args)
     {
         var uninstall = false;
+        var quiet = false;
         string? sourceExe = null;
         string? payloadDirectory = null;
+        string? deviceCode = null;
+        string? logPath = null;
 
         foreach (var arg in args)
         {
@@ -21,6 +30,14 @@ public sealed class SetupArguments
                 string.Equals(arg, "-uninstall", StringComparison.OrdinalIgnoreCase))
             {
                 uninstall = true;
+                continue;
+            }
+
+            if (string.Equals(arg, "/quiet", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(arg, "--quiet", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(arg, "/qn", StringComparison.OrdinalIgnoreCase))
+            {
+                quiet = true;
                 continue;
             }
 
@@ -33,12 +50,29 @@ public sealed class SetupArguments
             if (TryReadValue(arg, "--payload-dir=", out var payload))
             {
                 payloadDirectory = payload;
+                continue;
+            }
+
+            if (TryReadValue(arg, "--device-code=", out var code) ||
+                TryReadValue(arg, "/device-code=", out code))
+            {
+                deviceCode = code;
+                continue;
+            }
+
+            if (TryReadValue(arg, "--log=", out var log) ||
+                TryReadValue(arg, "/log=", out log))
+            {
+                logPath = log;
             }
         }
 
         return new SetupArguments
         {
             Uninstall = uninstall,
+            Quiet = quiet,
+            DeviceCode = deviceCode,
+            LogPath = logPath,
             SourceExePath = sourceExe,
             PayloadDirectory = payloadDirectory
         };

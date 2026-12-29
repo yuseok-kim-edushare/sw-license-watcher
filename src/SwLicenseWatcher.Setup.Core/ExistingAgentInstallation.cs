@@ -10,7 +10,9 @@ public sealed record ExistingAgentInstallation(
     string? AssignedDeviceCode,
     string? DomainName,
     bool HasDeviceIdentity,
-    string? InstalledVersion)
+    string? InstalledVersion,
+    string? WatchdogVersion = null,
+    string? ArpDisplayVersion = null)
 {
     public bool IsPresent => WorkerServicePresent || WatchdogServicePresent || WorkerFilesPresent;
 
@@ -22,6 +24,9 @@ public sealed record ExistingAgentInstallation(
 
     public bool RequiresServerKeyAuthorization =>
         InPlaceUpgradePolicy.RequiresServerKeyAuthorization(InstalledVersion);
+
+    public bool HasConsistentVersionMarkers =>
+        InstalledVersionMarkers.AreConsistent(InstalledVersion, WatchdogVersion, ArpDisplayVersion);
 }
 
 public sealed class ExistingAgentInstallationReader
@@ -55,22 +60,21 @@ public sealed class ExistingAgentInstallationReader
             TryReadAssignedDeviceCode(SetupPaths.AssignmentFilePath(_stateRoot)),
             string.IsNullOrWhiteSpace(domainName) ? null : domainName,
             File.Exists(SetupPaths.DeviceIdentityPath(_stateRoot)),
-            ReadInstalledVersion());
+            InstalledVersionMarkers.Read(SetupPaths.WorkerDirectory(_installRoot), PayloadLayout.WorkerExe),
+            InstalledVersionMarkers.Read(SetupPaths.WatchdogDirectory(_installRoot), PayloadLayout.WatchdogExe),
+            ReadArpDisplayVersion());
     }
 
-    private string? ReadInstalledVersion()
+    private string? ReadArpDisplayVersion()
     {
-        var workerDirectory = SetupPaths.WorkerDirectory(_installRoot);
-        if (!Directory.Exists(workerDirectory))
+        try
+        {
+            return _machine.ReadArpDisplayVersion();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return null;
         }
-
-        var version = ReleaseLayout.ReadVersion(workerDirectory);
-        return string.Equals(version, "0.0.0", StringComparison.Ordinal) &&
-               !File.Exists(Path.Combine(workerDirectory, PayloadLayout.VersionFileName))
-            ? null
-            : version;
     }
 
     private bool TryReadWorkerSetting(string name, out string value)
