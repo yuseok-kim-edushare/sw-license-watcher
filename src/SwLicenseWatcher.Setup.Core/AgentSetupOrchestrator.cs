@@ -281,7 +281,19 @@ public sealed class AgentSetupOrchestrator
             return;
         }
 
-        File.Copy(source, destination, overwrite: true);
+        const int attempts = 12;
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                File.Copy(source, destination, overwrite: true);
+                return;
+            }
+            catch (IOException) when (attempt < attempts)
+            {
+                Thread.Sleep(250);
+            }
+        }
     }
 
     private static bool PathsEqual(string left, string right) =>

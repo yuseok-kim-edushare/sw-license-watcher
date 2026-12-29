@@ -167,6 +167,43 @@ public class AgentSetupOrchestratorTests
     }
 
     [Fact]
+    public async Task Install_retries_when_the_installed_setup_copy_is_temporarily_locked()
+    {
+        using var directory = new TempDirectory();
+        var payload = Path.Combine(directory.Path, "payload");
+        var installRoot = Path.Combine(directory.Path, "install");
+        var worker = PayloadLayout.GetWorkerDirectory(payload);
+        var watchdog = PayloadLayout.GetWatchdogDirectory(payload);
+        Directory.CreateDirectory(worker);
+        Directory.CreateDirectory(watchdog);
+        File.WriteAllText(Path.Combine(worker, PayloadLayout.WorkerExe), "worker");
+        File.WriteAllText(Path.Combine(watchdog, PayloadLayout.WatchdogExe), "watchdog");
+        Directory.CreateDirectory(installRoot);
+        var installedSetup = SetupPaths.InstalledSetupExe(installRoot);
+        File.WriteAllText(installedSetup, "old-setup");
+        var sourceSetup = Path.Combine(directory.Path, "source-setup.exe");
+        File.WriteAllText(sourceSetup, "new-setup");
+        var machine = new RecordingMachineIntegration();
+        var sut = new AgentSetupOrchestrator(
+            machine,
+            installRoot: installRoot,
+            stateRoot: Path.Combine(directory.Path, "state"),
+            privilege: UnrestrictedAdministratorPrivilege.Instance);
+
+        await using var locked = new FileStream(installedSetup, FileMode.Open, FileAccess.Read, FileShare.None);
+        var release = Task.Run(async () =>
+        {
+            await Task.Delay(400, TestContext.Current.CancellationToken);
+            await locked.DisposeAsync();
+        }, TestContext.Current.CancellationToken);
+
+        await Task.Run(() => sut.Install(ValidSettings(), payload, "ASSET-42", sourceSetup), TestContext.Current.CancellationToken);
+        await release;
+
+        Assert.Equal("new-setup", File.ReadAllText(installedSetup));
+    }
+
+    [Fact]
     public void Install_refuses_without_administrator_privilege()
     {
         using var directory = new TempDirectory();

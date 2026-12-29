@@ -30,9 +30,11 @@ internal static class Program
             return;
         }
 
-        ApplicationConfiguration.Initialize();
-
         var arguments = SetupArguments.Parse(Environment.GetCommandLineArgs().Skip(1).ToArray());
+        if (!arguments.Quiet)
+        {
+            ApplicationConfiguration.Initialize();
+        }
         var payloadDirectory = arguments.PayloadDirectory;
         if (string.IsNullOrWhiteSpace(payloadDirectory))
         {

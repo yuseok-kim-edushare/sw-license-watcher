@@ -4,6 +4,8 @@ namespace SwLicenseWatcher.Setup;
 
 internal static class QuietInstall
 {
+    private static readonly object LogGate = new();
+
     public static int Run(
         CompanySettings settings,
         string payloadDirectory,
@@ -29,7 +31,7 @@ internal static class QuietInstall
                 return 2;
             }
 
-            var progress = new Progress<string>(message => WriteLog(logPath, message));
+            var progress = new SyncProgress(message => WriteLog(logPath, message));
             var outcome = coordinator.InstallAsync(
                     settings,
                     payloadDirectory,
@@ -64,6 +66,32 @@ internal static class QuietInstall
             Directory.CreateDirectory(directory);
         }
 
-        File.AppendAllText(path, DateTimeOffset.Now.ToString("o") + " " + message + Environment.NewLine);
+        var line = DateTimeOffset.Now.ToString("o") + " " + message + Environment.NewLine;
+        lock (LogGate)
+        {
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    using var stream = new FileStream(
+                        path,
+                        FileMode.Append,
+                        FileAccess.Write,
+                        FileShare.ReadWrite);
+                    using var writer = new StreamWriter(stream);
+                    writer.Write(line);
+                    return;
+                }
+                catch (IOException) when (attempt < 8)
+                {
+                    Thread.Sleep(50 * attempt);
+                }
+            }
+        }
+    }
+
+    private sealed class SyncProgress(Action<string> handler) : IProgress<string>
+    {
+        public void Report(string value) => handler(value);
     }
 }
